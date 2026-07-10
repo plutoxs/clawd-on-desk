@@ -108,6 +108,11 @@ function createSettingsEffectRouter(options = {}) {
       safeCall(logWarn, "Clawd: session HUD lang broadcast failed:", sendSessionHudI18n);
       safeCall(logWarn, "Clawd: pet chat lang broadcast failed:", sendPetChatI18n);
     }
+    if ("theme" in changes) {
+      // The pet chat skin follows the active theme; resend state so an open
+      // window reskins live instead of only on next reopen.
+      safeCall(logWarn, "Clawd: pet chat theme broadcast failed:", sendPetChatI18n);
+    }
     if ("sessionAliases" in changes) {
       safeCall(
         logWarn,

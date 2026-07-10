@@ -18,6 +18,9 @@ const AGENT_LABELS = {
 let snapshot = { sessions: [], groups: [], orderedIds: [] };
 let i18nPayload = { lang: "en", translations: {} };
 let activeEdit = null;
+// Whether this platform can type into a session's terminal (Windows + koffi).
+// Queried once at startup; gates the per-session "send message" control.
+let injectSupported = false;
 
 const titleEl = document.getElementById("title");
 const countEl = document.getElementById("count");
@@ -503,9 +506,108 @@ function createCard(session, now) {
     actions.appendChild(createMarkReadButton(session));
   }
 
+  // "Send message" — type a line into this session's terminal. Only for local,
+  // non-headless sessions on a platform that supports injection.
+  if (injectSupported && session.sourceType === "local" && !session.headless) {
+    actions.appendChild(createSendToggle(session, card));
+  }
+
   card.appendChild(actions);
 
   return card;
+}
+
+// Toggle button that reveals an inline composer on the card. Kept collapsed by
+// default so the dashboard stays scannable.
+function createSendToggle(session, card) {
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "send-session-button";
+  toggle.textContent = t("dashboardSendToSession");
+  toggle.title = t("dashboardSendToSessionTitle");
+  toggle.addEventListener("click", () => {
+    const existing = card.querySelector(".send-composer");
+    if (existing) { existing.remove(); return; }
+    card.appendChild(createSendComposer(session));
+    const input = card.querySelector(".send-composer input");
+    if (input) input.focus();
+  });
+  return toggle;
+}
+
+function createSendComposer(session) {
+  const box = document.createElement("div");
+  box.className = "send-composer";
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.placeholder = t("dashboardSendPlaceholder");
+  input.setAttribute("aria-label", t("dashboardSendPlaceholder"));
+
+  const sendBtn = document.createElement("button");
+  sendBtn.type = "button";
+  sendBtn.textContent = t("dashboardSendAction");
+
+  const status = document.createElement("div");
+  status.className = "send-status";
+
+  async function submit() {
+    const text = input.value.trim();
+    if (!text) return;
+    sendBtn.disabled = true;
+    input.disabled = true;
+    status.textContent = t("dashboardSendSending");
+    status.className = "send-status";
+    let result;
+    try {
+      result = await window.dashboardAPI.sendToSession(session.id, text);
+    } catch (err) {
+      result = { ok: false, status: "threw", message: err && err.message };
+    }
+    if (result && result.ok) {
+      status.textContent = t("dashboardSendSent");
+      status.className = "send-status ok";
+      input.value = "";
+      input.disabled = false;
+      sendBtn.disabled = false;
+      input.focus();
+    } else {
+      status.textContent = sendFailureText(result && result.status);
+      status.className = "send-status err";
+      input.disabled = false;
+      sendBtn.disabled = false;
+    }
+  }
+
+  sendBtn.addEventListener("click", submit);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); submit(); }
+    else if (event.key === "Escape") { box.remove(); }
+  });
+
+  const row = document.createElement("div");
+  row.className = "send-row";
+  row.appendChild(input);
+  row.appendChild(sendBtn);
+  box.appendChild(row);
+  box.appendChild(status);
+  return box;
+}
+
+// Map an inject result status to a human reason. "no-console" is the common one
+// (VS Code integrated terminals / WSL have no attachable Win32 console).
+function sendFailureText(statusCode) {
+  switch (statusCode) {
+    case "no-console":
+    case "attach-failed":
+      return t("dashboardSendNoConsole");
+    case "no-pid":
+      return t("dashboardSendNoPid");
+    case "remote":
+      return t("dashboardSendRemote");
+    default:
+      return t("dashboardSendFailed");
+  }
 }
 
 function createMarkReadButton(session) {
@@ -604,12 +706,16 @@ async function init() {
     render();
   });
 
-  const [nextI18n, nextSnapshot] = await Promise.all([
+  const [nextI18n, nextSnapshot, canInject] = await Promise.all([
     window.dashboardAPI.getI18n(),
     window.dashboardAPI.getSnapshot(),
+    typeof window.dashboardAPI.injectSupported === "function"
+      ? window.dashboardAPI.injectSupported().catch(() => false)
+      : Promise.resolve(false),
   ]);
   i18nPayload = nextI18n || i18nPayload;
   snapshot = nextSnapshot || snapshot;
+  injectSupported = !!canInject;
   render();
 
   setInterval(render, 1000);

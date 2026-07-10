@@ -15,6 +15,9 @@ function registerSessionIpc(options = {}) {
   const showDashboard = requiredDependency(options.showDashboard, "showDashboard");
   const setSessionHudPinned = requiredDependency(options.setSessionHudPinned, "setSessionHudPinned");
   const ackSessionCompletion = requiredDependency(options.ackSessionCompletion, "ackSessionCompletion");
+  // Optional (injection is Windows-only); default to a disabled stub elsewhere.
+  const sendToSession = typeof options.sendToSession === "function" ? options.sendToSession : null;
+  const isInjectSupported = typeof options.isInjectSupported === "function" ? options.isInjectSupported : () => false;
   const disposers = [];
 
   function handle(channel, listener) {
@@ -34,6 +37,24 @@ function registerSessionIpc(options = {}) {
   );
   handle("dashboard:hide-session", (_event, sessionId) => hideSession(sessionId));
   handle("dashboard:set-session-alias", (_event, payload) => setSessionAlias(payload));
+
+  // Send a line of text into a session's terminal (typed as the user). Returns
+  // the inject module's result so the dashboard can show sent / why-not.
+  handle("dashboard:inject-supported", () => {
+    try { return !!isInjectSupported(); } catch { return false; }
+  });
+  handle("dashboard:send-to-session", async (_event, payload) => {
+    const sessionId = payload && typeof payload.sessionId === "string" ? payload.sessionId : "";
+    const text = payload && typeof payload.text === "string" ? payload.text : "";
+    if (!sessionId) return { ok: false, status: "no-session" };
+    if (!text.trim()) return { ok: false, status: "empty" };
+    if (!sendToSession) return { ok: false, status: "unsupported" };
+    try {
+      return await sendToSession(sessionId, text);
+    } catch (err) {
+      return { ok: false, status: "threw", message: err && err.message };
+    }
+  });
 
   handle("session-hud:get-i18n", () => getI18n());
   on("session-hud:focus-session", (_event, sessionId) =>

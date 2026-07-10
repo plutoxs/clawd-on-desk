@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld("dashboardAPI", {
   hideSession: (sessionId) => ipcRenderer.invoke("dashboard:hide-session", sessionId),
   setSessionAlias: (payload) => ipcRenderer.invoke("dashboard:set-session-alias", payload),
   ackCompletion: (sessionId) => ipcRenderer.invoke("session:ack-completion", sessionId),
+  injectSupported: () => ipcRenderer.invoke("dashboard:inject-supported"),
+  sendToSession: (sessionId, text) => ipcRenderer.invoke("dashboard:send-to-session", { sessionId, text }),
   onSessionSnapshot: (cb) => {
     if (typeof cb !== "function") return () => {};
     snapshotListeners.add(cb);

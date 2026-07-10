@@ -4,7 +4,7 @@
 // tool loop with approval gating, UI event fanout. UI-agnostic — the chat
 // window supplies `emit` (renderer events) and the approval resolution calls.
 
-const { buildRequestBody, streamMessage, DEFAULT_MODEL } = require("./provider");
+const { buildRequestBody, streamMessage, DEFAULT_MODEL, DEFAULT_EFFORT } = require("./provider");
 const { TOOL_DEFINITIONS, createToolExecutor } = require("./tools");
 
 const MAX_TOOL_ROUNDS = 6;
@@ -45,6 +45,7 @@ function createChatController({
   history,
   getAccessToken,
   getModel = () => DEFAULT_MODEL,
+  getEffort = () => DEFAULT_EFFORT,
   getPetState = () => "",
   getWorkContext = () => "",
   getSessionSnapshot = () => [],
@@ -110,6 +111,7 @@ function createChatController({
         rounds += 1;
         const body = buildRequestBody({
           model: getModel(),
+          effort: getEffort(),
           systemText,
           messages: history.apiWindow(),
           tools: TOOL_DEFINITIONS,

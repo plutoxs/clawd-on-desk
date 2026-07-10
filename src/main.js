@@ -105,6 +105,7 @@ const initUpdateBubble = require("./update-bubble");
 const { registerUpdateBubbleIpc } = initUpdateBubble;
 const initPetChat = require("./chat-window");
 const { registerPetChatIpc } = initPetChat;
+const initTerminalInject = require("./terminal-inject");
 const createSettingsAnimationOverridesMain = require("./settings-animation-overrides-main");
 const { registerSettingsAnimationOverridesIpc } = createSettingsAnimationOverridesMain;
 const createShortcutRuntime = require("./shortcut-runtime");
@@ -1876,6 +1877,7 @@ const _petChat = initPetChat({
   openExternal: (url) => shell.openExternal(url),
   getSessionSnapshot: () => _state.buildSessionSnapshot(),
   getCurrentState: () => _state.getCurrentState(),
+  getActiveThemeId: () => { const th = getActiveTheme(); return th && th._id ? th._id : "clawd"; },
   getI18n: () => getDashboardI18nPayload(),
   getPetWindowBounds,
   getNearestWorkArea,
@@ -3639,10 +3641,36 @@ registerSettingsIpc({
   getLanWsServer: () => _lanWss,
 });
 
+// Terminal injection (M5): type a line into a tracked session's console by PID,
+// as if the user typed it there. Windows console hosts only; the module reports
+// no-console for VS Code/WSL/GUI targets so the dashboard can explain it.
+const _terminalInject = initTerminalInject({ logError: (m) => console.warn("Clawd inject:", m) });
+
+function sendToSession(sessionId, text) {
+  if (typeof sessionId !== "string" || !sessionId) {
+    return Promise.resolve({ ok: false, status: "no-session" });
+  }
+  const target = _state.getSessionInjectionTarget(sessionId);
+  if (!target) return Promise.resolve({ ok: false, status: "no-session" });
+  if (target.host && target.host !== "local") return Promise.resolve({ ok: false, status: "remote" });
+  if (target.headless) return Promise.resolve({ ok: false, status: "headless" });
+  // Try the agent process first (it holds the console), then the process chain,
+  // then the terminal app pid. The inject module walks candidates until one has
+  // an attachable console.
+  const primary = target.agentPid || target.sourcePid;
+  if (!primary) return Promise.resolve({ ok: false, status: "no-pid" });
+  const pidChain = [];
+  if (Array.isArray(target.pidChain)) pidChain.push(...target.pidChain);
+  if (target.sourcePid) pidChain.push(target.sourcePid);
+  return _terminalInject.inject({ sourcePid: primary, pidChain, text });
+}
+
 registerSessionIpc({
   ipcMain,
   getSessionSnapshot: () => _state.buildSessionSnapshot(),
   getI18n: () => getDashboardI18nPayload(),
+  sendToSession,
+  isInjectSupported: () => _terminalInject.isSupported(),
   focusSession: (sessionId, options) => focusDashboardSession(sessionId, options),
   hideSession: (sessionId) => hideDashboardSession(sessionId),
   ackSessionCompletion: (sessionId) => _state.ackSessionCompletion(sessionId),

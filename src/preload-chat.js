@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("petChatAPI", {
   clear: () => ipcRenderer.send("pet-chat-clear"),
   close: () => ipcRenderer.send("pet-chat-close"),
   setModel: (model) => ipcRenderer.send("pet-chat-set-model", model),
+  setEffort: (effort) => ipcRenderer.send("pet-chat-set-effort", effort),
   oauthStart: () => ipcRenderer.send("pet-chat-oauth-start"),
   oauthComplete: (raw) => ipcRenderer.send("pet-chat-oauth-complete", raw),
   disconnect: () => ipcRenderer.send("pet-chat-disconnect"),

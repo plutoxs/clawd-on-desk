@@ -81,6 +81,8 @@ test("session IPC registers owned channels and disposes them", () => {
     "dashboard:get-i18n",
     "dashboard:get-snapshot",
     "dashboard:hide-session",
+    "dashboard:inject-supported",
+    "dashboard:send-to-session",
     "dashboard:set-session-alias",
     "session-hud:get-i18n",
     "session:ack-completion",

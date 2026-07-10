@@ -4,53 +4,76 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
 <style>
-/* Pet-chat window · skin "frosted" (方案 A — 与 Session HUD / 权限气泡同一
-   视觉语言)。结构类名与皮肤解耦:换肤只动 [data-skin] 作用域内的规则。 */
+/* Pet-chat window. Structure class names are decoupled from skin: the renderer
+   builds DOM with stable classes/ids; a skin only redefines the --w-* tokens
+   under a [data-skin] scope. The base .win carries the "clawd" dark tokens so
+   any unknown/custom pet theme falls back to a legible dark panel; calico and
+   cloudling override for the two built-in light themes. */
 :root {
-  --bg: rgba(255, 255, 255, 0.90);
-  --line: rgba(0, 0, 0, 0.12);
-  --text: #242427;
-  --muted: #6b6b70;
-  --card: rgba(0, 0, 0, 0.045);
-  --user-bg: rgba(37, 99, 235, 0.12);
-  --user-ink: #1d4ed8;
-  --running: #d97706;
-  --ok: #16a34a;
-  --err: #dc2626;
-  --idle: #9ca3af;
-  --shadow: rgba(0, 0, 0, 0.16);
+  --w-bg: #171a24; --w-railbg: #131620; --w-card: #212636; --w-well: #10131c;
+  --w-line: rgba(238, 232, 220, 0.13); --w-frame: rgba(238, 232, 220, 0.16);
+  --w-ink: #eee8dc; --w-mut: #8f96ab;
+  --w-acc: #e8724a; --w-acc-dim: rgba(232, 114, 74, 0.16); --w-acc-ink: #ffb598; --w-acc-contrast: #1c0f08;
+  --w-ok: #7fca8b; --w-err: #e05e5e; --w-run: #f5a94b;
+  --w-rad: 12px; --w-rad-b: 10px; --w-rad-s: 7px; --w-bw: 1px;
+  --w-shadow: 0 12px 28px -16px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --w-display: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: rgba(32, 32, 36, 0.92);
-    --line: rgba(255, 255, 255, 0.13);
-    --text: #f4f4f5;
-    --muted: #a1a1aa;
-    --card: rgba(255, 255, 255, 0.06);
-    --user-bg: rgba(96, 165, 250, 0.16);
-    --user-ink: #93c5fd;
-    --shadow: rgba(0, 0, 0, 0.34);
-  }
+/* Clawd — 8-bit terminal skin: square corners, mono display, hard shadow. */
+.win[data-skin="clawd"] {
+  --w-rad: 4px; --w-rad-b: 4px; --w-rad-s: 2px; --w-bw: 2px;
+  --w-frame: #3a4157;
+  --w-shadow: 0 0 0 2px #0c0e15, 6px 6px 0 rgba(0, 0, 0, 0.4);
+  --w-display: "Cascadia Code", Consolas, ui-monospace, monospace;
 }
+/* Calico — warm-paper skin. */
+.win[data-skin="calico"] {
+  --w-bg: #faf3e7; --w-railbg: #f3ead9; --w-card: #ffffff; --w-well: #f1e8d8;
+  --w-line: rgba(58, 47, 38, 0.14); --w-frame: #e2d5bf;
+  --w-ink: #3a2f26; --w-mut: #94836f;
+  --w-acc: #d9822b; --w-acc-dim: rgba(217, 130, 43, 0.14); --w-acc-ink: #a85e14; --w-acc-contrast: #ffffff;
+  --w-ok: #5c9e64; --w-err: #c4574e; --w-run: #cf8a2f;
+  --w-rad: 18px; --w-rad-b: 13px; --w-rad-s: 9px; --w-bw: 1px;
+  --w-shadow: 0 6px 16px -8px rgba(88, 66, 40, 0.34), 0 1px 3px rgba(88, 66, 40, 0.14);
+  --w-display: Georgia, "STZhongsong", "SimSun", serif;
+}
+/* Cloudling — morning-sky skin. */
+.win[data-skin="cloudling"] {
+  --w-bg: #eef3fa; --w-railbg: #e5edf8; --w-card: #ffffff; --w-well: #e3eaf4;
+  --w-line: rgba(51, 65, 92, 0.13); --w-frame: #ccd9ec;
+  --w-ink: #33415c; --w-mut: #7d8ca6;
+  --w-acc: #6b8fe8; --w-acc-dim: rgba(107, 143, 232, 0.15); --w-acc-ink: #3d64c4; --w-acc-contrast: #ffffff;
+  --w-ok: #59b07f; --w-err: #d96a6a; --w-run: #e0913f;
+  --w-rad: 22px; --w-rad-b: 16px; --w-rad-s: 11px; --w-bw: 1px;
+  --w-shadow: 0 7px 18px -9px rgba(70, 96, 150, 0.38), 0 1px 4px rgba(70, 96, 150, 0.14);
+  --w-display: "Segoe UI", "PingFang SC", sans-serif;
+}
+
 * { margin: 0; padding: 0; box-sizing: border-box; }
+/* Kill classic scrollbar arrow buttons (the ▲▼ Windows renders on textareas and
+   scroll areas in Electron); overlay-scrollbar platforms already omit them. */
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 html, body { width: 100%; height: 100%; background: transparent; overflow: hidden; }
 body {
-  color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+  padding: 8px;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.55;
   -webkit-user-select: none;
   user-select: none;
 }
+.mono { font-family: "Cascadia Code", Consolas, ui-monospace, monospace; }
+
 .win {
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100%;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 10px 24px -14px var(--shadow), 0 2px 5px rgba(0, 0, 0, 0.10);
+  background: var(--w-bg);
+  color: var(--w-ink);
+  border: var(--w-bw) solid var(--w-frame);
+  border-radius: var(--w-rad);
+  box-shadow: var(--w-shadow);
   overflow: hidden;
 }
 
@@ -59,23 +82,26 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px 6px 12px;
+  padding: 9px 10px 7px 13px;
   -webkit-app-region: drag;
   flex: none;
 }
-.titlebar .title { font-weight: 600; font-size: 13px; flex: 1; }
+.titlebar .title { font-weight: 700; font-size: 13px; flex: 1; font-family: var(--w-display); }
 .titlebar button {
   -webkit-app-region: no-drag;
   border: none;
   background: transparent;
-  color: var(--muted);
+  color: var(--w-mut);
   font: inherit;
   font-size: 13px;
   width: 24px; height: 24px;
-  border-radius: 5px;
+  border-radius: var(--w-rad-s);
   cursor: pointer;
+  display: grid;
+  place-items: center;
 }
-.titlebar button:hover { background: var(--card); color: var(--text); }
+.titlebar button:hover { background: var(--w-card); color: var(--w-ink); }
+.titlebar button svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
 /* connect (empty) state */
 .connect {
@@ -89,16 +115,16 @@ body {
   text-align: center;
 }
 .win[data-view="connect"] .connect { display: flex; }
-.connect .paw { font-size: 34px; }
-.connect .hint { color: var(--muted); font-size: 12.5px; max-width: 34ch; }
+.connect .paw-hero { width: 44px; height: 44px; color: var(--w-acc); }
+.connect .hint { color: var(--w-mut); font-size: 12.5px; max-width: 34ch; }
 .connect .primary {
   border: none;
-  border-radius: 8px;
-  background: var(--ok);
-  color: #fff;
+  border-radius: var(--w-rad-s);
+  background: var(--w-acc);
+  color: var(--w-acc-contrast);
   font: inherit;
-  font-weight: 600;
-  padding: 7px 18px;
+  font-weight: 700;
+  padding: 8px 20px;
   cursor: pointer;
 }
 .connect .paste-step { display: none; flex-direction: column; gap: 8px; width: 100%; max-width: 280px; }
@@ -107,34 +133,34 @@ body {
 .connect input {
   -webkit-user-select: text;
   user-select: text;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text);
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-s);
+  background: var(--w-card);
+  color: var(--w-ink);
   font: inherit;
   font-size: 12px;
-  padding: 6px 10px;
+  padding: 7px 10px;
   outline: none;
 }
-.connect input:focus { border-color: var(--user-ink); }
+.connect input:focus { border-color: var(--w-acc); }
 .connect .secondary {
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-s);
   background: transparent;
-  color: var(--text);
+  color: var(--w-ink);
   font: inherit;
-  padding: 6px 12px;
+  padding: 7px 12px;
   cursor: pointer;
 }
-.connect .error { color: var(--err); font-size: 12px; min-height: 16px; }
+.connect .error { color: var(--w-err); font-size: 12px; min-height: 16px; }
 
 /* messages */
 .msgs {
   flex: 1;
   display: none;
   flex-direction: column;
-  gap: 8px;
-  padding: 6px 12px 10px;
+  gap: 9px;
+  padding: 4px 12px 10px;
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-user-select: text;
@@ -142,19 +168,19 @@ body {
 }
 .win[data-view="chat"] .msgs { display: flex; }
 .msgs::-webkit-scrollbar { width: 8px; }
-.msgs::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+.msgs::-webkit-scrollbar-thumb { background: var(--w-line); border-radius: 4px; }
 
-.msg { max-width: 84%; padding: 6px 11px; border-radius: 10px; white-space: pre-wrap; word-break: break-word; }
-.msg.user { align-self: flex-end; background: var(--user-bg); color: var(--user-ink); }
-.msg.asst { align-self: flex-start; background: var(--card); }
-.sysline { align-self: center; color: var(--muted); font-size: 11.5px; text-align: center; }
-.sysline.error { color: var(--err); }
+.msg { max-width: 86%; padding: 7px 12px; border-radius: var(--w-rad-b); white-space: pre-wrap; word-break: break-word; }
+.msg.user { align-self: flex-end; background: var(--w-acc-dim); color: var(--w-acc-ink); border-bottom-right-radius: var(--w-rad-s); }
+.msg.asst { align-self: flex-start; background: var(--w-card); border-bottom-left-radius: var(--w-rad-s); }
+.sysline { align-self: center; color: var(--w-mut); font-size: 11.5px; text-align: center; }
+.sysline.error { color: var(--w-err); }
 
 details.think { align-self: flex-start; max-width: 88%; }
 details.think summary {
   cursor: pointer;
   list-style: none;
-  color: var(--muted);
+  color: var(--w-mut);
   font-size: 12px;
   -webkit-user-select: none;
   user-select: none;
@@ -162,158 +188,230 @@ details.think summary {
 details.think summary::-webkit-details-marker { display: none; }
 details.think summary .chev { display: inline-block; transition: transform 0.12s; }
 details.think[open] summary .chev { transform: rotate(90deg); }
-details.think .tbody { color: var(--muted); font-size: 12px; font-style: italic; padding: 3px 0 0 16px; white-space: pre-wrap; }
+details.think .tbody { color: var(--w-mut); font-size: 12px; font-style: italic; padding: 4px 0 0 16px; white-space: pre-wrap; }
 
-.tool {
+/* ── paw trail: one "trip" of tool calls as a timeline of paw prints ── */
+.trail {
   align-self: stretch;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
+  background: var(--w-card);
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-b);
   overflow: hidden;
 }
-.tool summary {
+.trail > summary {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 10px;
+  gap: 8px;
+  padding: 8px 11px;
   cursor: pointer;
   list-style: none;
   -webkit-user-select: none;
   user-select: none;
+  font-size: 12px;
+  color: var(--w-mut);
+  font-weight: 600;
 }
-.tool summary::-webkit-details-marker { display: none; }
-.tool .dot { width: 8px; height: 8px; border-radius: 99px; flex: none; background: var(--idle); }
-.tool[data-status="running"] .dot { background: var(--running); animation: pulse 1.2s infinite; }
-.tool[data-status="success"] .dot { background: var(--ok); }
-.tool[data-status="error"] .dot { background: var(--err); }
+.trail > summary::-webkit-details-marker { display: none; }
+.trail > summary .lead { width: 15px; height: 15px; color: var(--w-acc); flex: none; }
+.trail > summary .sum { flex: 1; }
+.trail > summary .n { color: var(--w-acc-ink); }
+.trail > summary .chev { transition: transform 0.12s; }
+.trail[open] > summary .chev { transform: rotate(90deg); }
+.trail ol { list-style: none; padding: 0 11px 9px; }
+.trail li { position: relative; padding: 5px 0 5px 25px; }
+.trail li + li::before {
+  content: "";
+  position: absolute;
+  left: 8px; top: -6px; height: 12px;
+  border-left: 1.5px dotted var(--w-line);
+}
+.paw { position: absolute; left: 0; top: 7px; width: 17px; height: 17px; color: var(--w-mut); }
+.paw svg { width: 100%; height: 100%; }
+li[data-status="running"] .paw { color: var(--w-run); animation: pulse 1.3s infinite; }
+li[data-status="success"] .paw { color: var(--w-ok); }
+li[data-status="error"] .paw { color: var(--w-err); }
 @keyframes pulse { 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) { .tool .dot { animation: none !important; } }
-.tool .tname { font-weight: 600; font-size: 12px; font-family: ui-monospace, Menlo, Consolas, monospace; }
-.tool .tlabel { color: var(--muted); font-size: 12px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tool .tbody {
-  border-top: 1px solid var(--line);
-  padding: 6px 10px;
-  font-size: 11.5px;
-  color: var(--muted);
+@media (prefers-reduced-motion: reduce) { .paw { animation: none !important; } }
+.trail .step { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
+.trail .step .tn { font-weight: 600; font-size: 12px; font-family: var(--w-display); }
+.trail .step .td { color: var(--w-mut); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.trail .out {
+  display: none;
+  margin-top: 5px;
+  padding: 7px 9px;
+  border-radius: var(--w-rad-s);
+  background: var(--w-well);
+  color: var(--w-mut);
+  font-size: 11px;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   white-space: pre-wrap;
   word-break: break-word;
-  max-height: 140px;
+  max-height: 130px;
   overflow-y: auto;
 }
+.trail li.expand .out { display: block; }
 
 .appr {
   align-self: stretch;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--running);
-  border-radius: 8px;
-  background: var(--card);
-  padding: 8px 11px;
+  border: 1px solid var(--w-line);
+  border-left: 3px solid var(--w-run);
+  border-radius: var(--w-rad-b);
+  background: var(--w-card);
+  padding: 9px 12px;
 }
-.appr .q { font-size: 12.5px; font-weight: 600; }
+.appr .q { font-size: 12.5px; font-weight: 700; }
 .appr .path {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--w-mut);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   word-break: break-all;
-  margin-top: 1px;
+  margin-top: 2px;
 }
-.appr .btns { display: flex; gap: 8px; margin-top: 8px; }
+.appr .btns { display: flex; gap: 8px; margin-top: 9px; }
 .appr button {
-  border: 1px solid var(--line);
-  border-radius: 7px;
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-s);
   background: transparent;
-  color: var(--text);
+  color: var(--w-ink);
   font: inherit;
   font-size: 12.5px;
-  padding: 4px 14px;
+  padding: 5px 15px;
   cursor: pointer;
 }
-.appr button.allow { background: var(--ok); border-color: var(--ok); color: #fff; }
+.appr button.allow { background: var(--w-acc); border-color: var(--w-acc); color: var(--w-acc-contrast); font-weight: 700; }
 .appr.resolved { opacity: 0.55; }
 .appr.resolved button { pointer-events: none; }
-.appr .outcome { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+.appr .outcome { font-size: 11.5px; color: var(--w-ok); margin-top: 7px; }
 
 /* input row */
 .inputrow {
   display: none;
   gap: 8px;
-  padding: 8px 12px 6px;
+  padding: 6px 12px 4px;
   align-items: flex-end;
   flex: none;
 }
 .win[data-view="chat"] .inputrow { display: flex; }
-.targets { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: none; }
-.targets span { padding: 5px 8px; font-size: 12px; color: var(--muted); }
-.targets .on { background: var(--user-bg); color: var(--user-ink); font-weight: 600; }
-.targets .off { opacity: 0.55; cursor: help; }
 #input {
   -webkit-user-select: text;
   user-select: text;
   flex: 1;
   resize: none;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text);
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-b);
+  background: var(--w-card);
+  color: var(--w-ink);
   font: inherit;
   font-size: 13px;
-  padding: 6px 10px;
+  padding: 7px 10px;
   max-height: 92px;
   outline: none;
 }
-#input:focus { border-color: var(--user-ink); }
+#input:focus { border-color: var(--w-acc); }
+#input::placeholder { color: var(--w-mut); }
+#input::-webkit-scrollbar { width: 7px; }
+#input::-webkit-scrollbar-thumb { background: var(--w-line); border-radius: 4px; }
+#input::-webkit-scrollbar-track { background: transparent; }
 #send {
   border: none;
-  border-radius: 8px;
-  background: var(--ok);
-  color: #fff;
+  border-radius: var(--w-rad-s);
+  background: var(--w-acc);
+  color: var(--w-acc-contrast);
   font: inherit;
   width: 30px; height: 30px;
   cursor: pointer;
   flex: none;
+  display: grid;
+  place-items: center;
 }
-#send.stop { background: var(--err); }
-#send:disabled { background: var(--idle); cursor: default; }
+#send svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#send.stop { background: var(--w-err); color: #fff; }
+#send.stop svg { fill: currentColor; stroke: none; }
+#send:disabled { background: var(--w-mut); cursor: default; }
 
 /* status bar */
 .statusbar {
   display: none;
   align-items: center;
   gap: 8px;
-  border-top: 1px solid var(--line);
-  padding: 4px 12px 6px;
+  border-top: 1px solid var(--w-line);
+  padding: 5px 12px 6px;
   font-size: 11.5px;
-  color: var(--muted);
+  color: var(--w-mut);
   flex: none;
 }
 .win[data-view="chat"] .statusbar { display: flex; }
-.statusbar .sdot { width: 7px; height: 7px; border-radius: 99px; background: var(--ok); flex: none; }
-.statusbar .sdot.busy { background: var(--running); animation: pulse 1.2s infinite; }
-.statusbar select {
-  border: none;
+.statusbar .sdot { width: 7px; height: 7px; border-radius: 99px; background: var(--w-ok); flex: none; }
+.statusbar .sdot.busy { background: var(--w-run); animation: pulse 1.3s infinite; }
+
+/* Custom model dropdown — a native <select> popup can't be themed and, on this
+   transparent always-on-top window, its separate OS popup fights the z-order.
+   This one lives in-DOM so it matches the skin and never repaints the frame. */
+.model-wrap { position: relative; }
+.modelbtn {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--w-line);
   background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 11.5px;
+  color: var(--w-ink);
+  font: inherit; font-size: 11.5px; font-weight: 600;
   cursor: pointer;
-  outline: none;
+  border-radius: 99px;
+  padding: 2px 10px;
 }
+.modelbtn:hover { border-color: var(--w-acc); }
+.modelbtn .caret { font-size: 9px; color: var(--w-mut); }
+.modelpop {
+  display: none;
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  min-width: 150px;
+  background: var(--w-card);
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-s);
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+  z-index: 20;
+}
+.modelpop.open { display: block; }
+.modelpop .pop-h {
+  padding: 7px 12px 3px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--w-mut);
+  font-weight: 600;
+}
+.modelpop .pop-h:not(:first-child) { border-top: 1px solid var(--w-line); margin-top: 3px; padding-top: 8px; }
+.modelpop button {
+  display: flex; width: 100%; align-items: center; gap: 8px;
+  border: none; background: transparent;
+  color: var(--w-ink); font: inherit; font-size: 12px;
+  text-align: left; padding: 7px 12px; cursor: pointer;
+}
+.modelpop button:hover { background: var(--w-acc-dim); }
+.modelpop button.cur { color: var(--w-acc-ink); font-weight: 700; }
+.modelpop button .tick { width: 12px; flex: none; color: var(--w-acc-ink); }
 .statusbar .grow { flex: 1; }
 .statusbar .linkish { cursor: pointer; }
-.statusbar .linkish:hover { color: var(--text); text-decoration: underline; }
+.statusbar .linkish:hover { color: var(--w-ink); text-decoration: underline; }
+
+button:focus-visible, textarea:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--w-acc);
+  outline-offset: 1px;
+}
 </style>
 </head>
 <body>
-  <div class="win" id="win" data-skin="frosted" data-view="connect">
+  <div class="win" id="win" data-skin="clawd" data-view="connect">
     <div class="titlebar">
       <span class="title" id="title">🐾</span>
-      <button id="btnClear" title="clear">🗑</button>
-      <button id="btnClose" title="close">✕</button>
+      <button id="btnClear" title="clear"><svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
+      <button id="btnClose" title="close"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
 
     <div class="connect" id="connect">
-      <div class="paw">🐾</div>
+      <span class="paw-hero"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="6" r="2.1"/><circle cx="10" cy="4.6" r="2.1"/><circle cx="14.5" cy="6" r="2.1"/><ellipse cx="10" cy="12.6" rx="4.7" ry="3.9"/></svg></span>
       <div class="hint" id="connectHint"></div>
       <button class="primary" id="btnConnect"></button>
       <div class="paste-step">
@@ -327,14 +425,16 @@ details.think .tbody { color: var(--muted); font-size: 12px; font-style: italic;
     <div class="msgs" id="msgs"></div>
 
     <div class="inputrow">
-      <div class="targets"><span class="on" id="tgtPet">🐾</span><span class="off" id="tgtKanban">📋</span></div>
       <textarea id="input" rows="1"></textarea>
-      <button id="send">↑</button>
+      <button id="send" title="send"><svg viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>
     </div>
 
     <div class="statusbar">
       <span class="sdot" id="sdot"></span>
-      <select id="modelSelect"></select>
+      <div class="model-wrap">
+        <button class="modelbtn" id="modelBtn"><span id="modelLabel"></span><span class="caret">▾</span></button>
+        <div class="modelpop" id="modelPop"></div>
+      </div>
       <span class="grow"></span>
       <span id="statusText"></span>
       <span class="linkish" id="btnDisconnect"></span>

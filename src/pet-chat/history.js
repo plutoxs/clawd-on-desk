@@ -27,11 +27,15 @@ function isToolResultMessage(msg) {
   );
 }
 
-// Strip thinking blocks before resending — they are display-only and the API
-// rejects unsigned thinking blocks in input.
+// Thinking blocks are display-only EXCEPT when an assistant turn is immediately
+// continued by tool results: extended thinking requires the (signed) thinking
+// block to be present in that follow-up, or the API rejects the request. So keep
+// thinking only right before a tool_result, and strip it everywhere else (stale
+// cross-turn thinking wastes tokens and errors when reasoning is off).
 function toApiMessages(messages) {
-  return messages.map((msg) => {
+  return messages.map((msg, i) => {
     if (!Array.isArray(msg.content)) return msg;
+    if (msg.role === "assistant" && isToolResultMessage(messages[i + 1])) return msg;
     const content = msg.content.filter((c) => c && c.type !== "thinking");
     return { ...msg, content: content.length ? content : [{ type: "text", text: "" }] };
   });

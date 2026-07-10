@@ -14,7 +14,7 @@ const oauth = require("./pet-chat/oauth");
 const { createPetChatTokenStore } = require("./pet-chat/token-store");
 const { createChatHistory } = require("./pet-chat/history");
 const { createChatController } = require("./pet-chat/controller");
-const { DEFAULT_MODEL, MODELS } = require("./pet-chat/provider");
+const { DEFAULT_MODEL, MODELS, DEFAULT_EFFORT, REASONING_LEVELS } = require("./pet-chat/provider");
 
 const isLinux = process.platform === "linux";
 const isMac = process.platform === "darwin";
@@ -64,6 +64,7 @@ function registerPetChatIpc({ ipcMain, petChat }) {
   on("pet-chat-clear", (event) => petChat.handleClear(event));
   on("pet-chat-close", (event) => petChat.handleClose(event));
   on("pet-chat-set-model", (event, model) => petChat.handleSetModel(event, model));
+  on("pet-chat-set-effort", (event, effort) => petChat.handleSetEffort(event, effort));
   on("pet-chat-oauth-start", (event) => petChat.handleOauthStart(event));
   on("pet-chat-oauth-complete", (event, raw) => petChat.handleOauthComplete(event, raw));
   on("pet-chat-disconnect", (event) => petChat.handleDisconnect(event));
@@ -83,6 +84,7 @@ module.exports = function initPetChat(ctx) {
   let history = null;
   let controller = null;
   let model = DEFAULT_MODEL;
+  let effort = DEFAULT_EFFORT;
   let pendingVerifier = null;
 
   function emitToWindow(name, payload) {
@@ -100,12 +102,16 @@ module.exports = function initPetChat(ctx) {
       history,
       getAccessToken,
       getModel: () => model,
+      getEffort: () => effort,
       getPetState: () => (typeof ctx.getCurrentState === "function" ? ctx.getCurrentState() : ""),
       getSessionSnapshot: () => (typeof ctx.getSessionSnapshot === "function" ? ctx.getSessionSnapshot() : []),
       emit: emitToWindow,
     });
     store.getConfig().then((cfg) => {
       if (cfg && typeof cfg.model === "string" && cfg.model) model = cfg.model;
+      if (cfg && typeof cfg.effort === "string" && REASONING_LEVELS.some((l) => l.id === cfg.effort)) {
+        effort = cfg.effort;
+      }
     }).catch(() => {});
   }
 
@@ -118,8 +124,11 @@ module.exports = function initPetChat(ctx) {
       connected,
       model,
       models: MODELS,
+      effort,
+      reasoningLevels: REASONING_LEVELS.map((l) => ({ id: l.id, label: l.label })),
       running: controller.isRunning(),
       messages: history.all(),
+      themeId: typeof ctx.getActiveThemeId === "function" ? ctx.getActiveThemeId() : "clawd",
       i18n: typeof ctx.getI18n === "function" ? ctx.getI18n() : { lang: "en", translations: {} },
     };
     if (!chatWindow || chatWindow.isDestroyed()) return;
@@ -241,6 +250,15 @@ module.exports = function initPetChat(ctx) {
       if (!known) return;
       model = nextModel;
       try { await store.setConfig({ model }); } catch {}
+      sendState();
+    },
+
+    async handleSetEffort(event, nextEffort) {
+      if (!isOwnEvent(event)) return;
+      ensureRuntime();
+      if (!REASONING_LEVELS.some((l) => l.id === nextEffort)) return;
+      effort = nextEffort;
+      try { await store.setConfig({ effort }); } catch {}
       sendState();
     },
 

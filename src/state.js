@@ -935,6 +935,22 @@ function getLastSessionSnapshot() {
   return lastSessionSnapshot;
 }
 
+// PIDs needed to type into a session's terminal (M5 injection). The agent
+// process (node/claude) is the one attached to the console, so it's the primary
+// candidate; pidChain + sourcePid (the terminal app) are fallbacks the inject
+// module tries in order. Not on the snapshot — this is a targeted lookup.
+function getSessionInjectionTarget(sessionId) {
+  const session = sessions.get(sessionId);
+  if (!session) return null;
+  return {
+    agentPid: session.agentPid || null,
+    sourcePid: session.sourcePid || null,
+    pidChain: Array.isArray(session.pidChain) ? session.pidChain.slice() : null,
+    host: session.host || null,
+    headless: !!session.headless,
+  };
+}
+
 function describeSession(sessionId, session) {
   if (!session) return `sid=${sessionId} <deleted>`;
   return [
@@ -2296,7 +2312,7 @@ return {
   startStaleCleanup, stopStaleCleanup, startWakePoll, stopWakePoll,
   getSvgOverride, cleanStaleSessions, startStartupRecovery, refreshTheme,
   detectRunningAgentProcesses, buildSessionSnapshot,
-  emitSessionSnapshot, broadcastSessionSnapshot, getLastSessionSnapshot,
+  emitSessionSnapshot, broadcastSessionSnapshot, getLastSessionSnapshot, getSessionInjectionTarget,
   getActiveSessionAliasKeys,
   dismissSession,
   formatStdinDiag,

@@ -363,6 +363,45 @@ h1 {
   gap: 6px;
 }
 
+.send-session-button {
+  background: var(--surface-alt);
+  color: var(--text);
+  border-color: var(--border);
+}
+.send-session-button:hover:not(:disabled) {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: transparent;
+}
+.send-composer {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.send-row {
+  display: flex;
+  gap: 6px;
+}
+.send-composer input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+.send-composer input:focus { border-color: var(--accent); }
+.send-composer .send-row button { min-width: 60px; }
+.send-composer .send-status { font-size: 11.5px; color: var(--muted); min-height: 14px; }
+.send-composer .send-status.ok { color: var(--running); }
+.send-composer .send-status.err { color: var(--interrupted); }
+
 .mark-read-button {
   background: var(--surface-alt);
   color: var(--text);
