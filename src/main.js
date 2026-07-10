@@ -103,6 +103,8 @@ const { createTelegramMigrationController } = require("./telegram-migration-cont
 const { createTelegramSidecarStatusBridge } = require("./telegram-sidecar-status-bridge");
 const initUpdateBubble = require("./update-bubble");
 const { registerUpdateBubbleIpc } = initUpdateBubble;
+const initPetChat = require("./chat-window");
+const { registerPetChatIpc } = initPetChat;
 const createSettingsAnimationOverridesMain = require("./settings-animation-overrides-main");
 const { registerSettingsAnimationOverridesIpc } = createSettingsAnimationOverridesMain;
 const createShortcutRuntime = require("./shortcut-runtime");
@@ -1868,6 +1870,17 @@ const _sessionHud = require("./session-hud")({
 repositionSessionHud = _sessionHud.repositionSessionHud;
 syncSessionHudVisibility = _sessionHud.syncSessionHud;
 broadcastSessionHudSnapshot = _sessionHud.broadcastSessionSnapshot;
+
+const _petChat = initPetChat({
+  userDataDir: app.getPath("userData"),
+  openExternal: (url) => shell.openExternal(url),
+  getSessionSnapshot: () => _state.buildSessionSnapshot(),
+  getCurrentState: () => _state.getCurrentState(),
+  getI18n: () => getDashboardI18nPayload(),
+  getPetWindowBounds,
+  getNearestWorkArea,
+  guardAlwaysOnTop,
+});
 sendSessionHudI18n = _sessionHud.sendI18n;
 getSessionHudReservedOffset = _sessionHud.getHudReservedOffset;
 getSessionHudWindow = _sessionHud.getWindow;
@@ -3238,6 +3251,7 @@ const _menuCtx = {
   checkForUpdates: (...args) => checkForUpdates(...args),
   getUpdateMenuItem: () => getUpdateMenuItem(),
   openDashboard: () => showDashboard(),
+  openPetChat: () => _petChat.openPetChat(),
   launchClaudeSession: (mode, cwd, sessionId) => launchClaudeSession(mode, cwd, sessionId),
   newSessionWithFolder: async (t) => {
     const parent = win && !win.isDestroyed() ? win : null;
@@ -3380,6 +3394,7 @@ const settingsEffectRouter = createSettingsEffectRouter({
   sendToRenderer,
   sendDashboardI18n: () => sendDashboardI18n(),
   sendSessionHudI18n: () => sendSessionHudI18n(),
+  sendPetChatI18n: () => _petChat.sendI18n(),
   emitSessionSnapshot: (options) => _state.emitSessionSnapshot(options),
   cleanStaleSessions: () => _state.cleanStaleSessions(),
   syncPermissionShortcuts,
@@ -3795,6 +3810,11 @@ function createWindow() {
   registerUpdateBubbleIpc({
     ipcMain,
     updateBubble: _updateBubble,
+  });
+
+  registerPetChatIpc({
+    ipcMain,
+    petChat: _petChat,
   });
 
   initFocusHelper();
@@ -4273,6 +4293,7 @@ if (!gotTheLock) {
     _server.cleanup();
     if (_lanWss) _lanWss.cleanup();
     _updateBubble.cleanup();
+    _petChat.cleanup();
     _state.cleanup();
     _tick.cleanup();
     _mini.cleanup();

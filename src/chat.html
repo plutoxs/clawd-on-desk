@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<style>
+/* Pet-chat window · skin "frosted" (方案 A — 与 Session HUD / 权限气泡同一
+   视觉语言)。结构类名与皮肤解耦:换肤只动 [data-skin] 作用域内的规则。 */
+:root {
+  --bg: rgba(255, 255, 255, 0.90);
+  --line: rgba(0, 0, 0, 0.12);
+  --text: #242427;
+  --muted: #6b6b70;
+  --card: rgba(0, 0, 0, 0.045);
+  --user-bg: rgba(37, 99, 235, 0.12);
+  --user-ink: #1d4ed8;
+  --running: #d97706;
+  --ok: #16a34a;
+  --err: #dc2626;
+  --idle: #9ca3af;
+  --shadow: rgba(0, 0, 0, 0.16);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: rgba(32, 32, 36, 0.92);
+    --line: rgba(255, 255, 255, 0.13);
+    --text: #f4f4f5;
+    --muted: #a1a1aa;
+    --card: rgba(255, 255, 255, 0.06);
+    --user-bg: rgba(96, 165, 250, 0.16);
+    --user-ink: #93c5fd;
+    --shadow: rgba(0, 0, 0, 0.34);
+  }
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; background: transparent; overflow: hidden; }
+body {
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.win {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 10px 24px -14px var(--shadow), 0 2px 5px rgba(0, 0, 0, 0.10);
+  overflow: hidden;
+}
+
+/* titlebar = drag region */
+.titlebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 6px 12px;
+  -webkit-app-region: drag;
+  flex: none;
+}
+.titlebar .title { font-weight: 600; font-size: 13px; flex: 1; }
+.titlebar button {
+  -webkit-app-region: no-drag;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  width: 24px; height: 24px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.titlebar button:hover { background: var(--card); color: var(--text); }
+
+/* connect (empty) state */
+.connect {
+  flex: 1;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+.win[data-view="connect"] .connect { display: flex; }
+.connect .paw { font-size: 34px; }
+.connect .hint { color: var(--muted); font-size: 12.5px; max-width: 34ch; }
+.connect .primary {
+  border: none;
+  border-radius: 8px;
+  background: var(--ok);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  padding: 7px 18px;
+  cursor: pointer;
+}
+.connect .paste-step { display: none; flex-direction: column; gap: 8px; width: 100%; max-width: 280px; }
+.connect.pasting .paste-step { display: flex; }
+.connect.pasting .primary { display: none; }
+.connect input {
+  -webkit-user-select: text;
+  user-select: text;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 10px;
+  outline: none;
+}
+.connect input:focus { border-color: var(--user-ink); }
+.connect .secondary {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.connect .error { color: var(--err); font-size: 12px; min-height: 16px; }
+
+/* messages */
+.msgs {
+  flex: 1;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 12px 10px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.win[data-view="chat"] .msgs { display: flex; }
+.msgs::-webkit-scrollbar { width: 8px; }
+.msgs::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+
+.msg { max-width: 84%; padding: 6px 11px; border-radius: 10px; white-space: pre-wrap; word-break: break-word; }
+.msg.user { align-self: flex-end; background: var(--user-bg); color: var(--user-ink); }
+.msg.asst { align-self: flex-start; background: var(--card); }
+.sysline { align-self: center; color: var(--muted); font-size: 11.5px; text-align: center; }
+.sysline.error { color: var(--err); }
+
+details.think { align-self: flex-start; max-width: 88%; }
+details.think summary {
+  cursor: pointer;
+  list-style: none;
+  color: var(--muted);
+  font-size: 12px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+details.think summary::-webkit-details-marker { display: none; }
+details.think summary .chev { display: inline-block; transition: transform 0.12s; }
+details.think[open] summary .chev { transform: rotate(90deg); }
+details.think .tbody { color: var(--muted); font-size: 12px; font-style: italic; padding: 3px 0 0 16px; white-space: pre-wrap; }
+
+.tool {
+  align-self: stretch;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  overflow: hidden;
+}
+.tool summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  cursor: pointer;
+  list-style: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.tool summary::-webkit-details-marker { display: none; }
+.tool .dot { width: 8px; height: 8px; border-radius: 99px; flex: none; background: var(--idle); }
+.tool[data-status="running"] .dot { background: var(--running); animation: pulse 1.2s infinite; }
+.tool[data-status="success"] .dot { background: var(--ok); }
+.tool[data-status="error"] .dot { background: var(--err); }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .tool .dot { animation: none !important; } }
+.tool .tname { font-weight: 600; font-size: 12px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.tool .tlabel { color: var(--muted); font-size: 12px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool .tbody {
+  border-top: 1px solid var(--line);
+  padding: 6px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.appr {
+  align-self: stretch;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--running);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 8px 11px;
+}
+.appr .q { font-size: 12.5px; font-weight: 600; }
+.appr .path {
+  font-size: 12px;
+  color: var(--muted);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  word-break: break-all;
+  margin-top: 1px;
+}
+.appr .btns { display: flex; gap: 8px; margin-top: 8px; }
+.appr button {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 4px 14px;
+  cursor: pointer;
+}
+.appr button.allow { background: var(--ok); border-color: var(--ok); color: #fff; }
+.appr.resolved { opacity: 0.55; }
+.appr.resolved button { pointer-events: none; }
+.appr .outcome { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+
+/* input row */
+.inputrow {
+  display: none;
+  gap: 8px;
+  padding: 8px 12px 6px;
+  align-items: flex-end;
+  flex: none;
+}
+.win[data-view="chat"] .inputrow { display: flex; }
+.targets { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: none; }
+.targets span { padding: 5px 8px; font-size: 12px; color: var(--muted); }
+.targets .on { background: var(--user-bg); color: var(--user-ink); font-weight: 600; }
+.targets .off { opacity: 0.55; cursor: help; }
+#input {
+  -webkit-user-select: text;
+  user-select: text;
+  flex: 1;
+  resize: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 10px;
+  max-height: 92px;
+  outline: none;
+}
+#input:focus { border-color: var(--user-ink); }
+#send {
+  border: none;
+  border-radius: 8px;
+  background: var(--ok);
+  color: #fff;
+  font: inherit;
+  width: 30px; height: 30px;
+  cursor: pointer;
+  flex: none;
+}
+#send.stop { background: var(--err); }
+#send:disabled { background: var(--idle); cursor: default; }
+
+/* status bar */
+.statusbar {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 4px 12px 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  flex: none;
+}
+.win[data-view="chat"] .statusbar { display: flex; }
+.statusbar .sdot { width: 7px; height: 7px; border-radius: 99px; background: var(--ok); flex: none; }
+.statusbar .sdot.busy { background: var(--running); animation: pulse 1.2s infinite; }
+.statusbar select {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  outline: none;
+}
+.statusbar .grow { flex: 1; }
+.statusbar .linkish { cursor: pointer; }
+.statusbar .linkish:hover { color: var(--text); text-decoration: underline; }
+</style>
+</head>
+<body>
+  <div class="win" id="win" data-skin="frosted" data-view="connect">
+    <div class="titlebar">
+      <span class="title" id="title">🐾</span>
+      <button id="btnClear" title="clear">🗑</button>
+      <button id="btnClose" title="close">✕</button>
+    </div>
+
+    <div class="connect" id="connect">
+      <div class="paw">🐾</div>
+      <div class="hint" id="connectHint"></div>
+      <button class="primary" id="btnConnect"></button>
+      <div class="paste-step">
+        <div class="hint" id="pasteHint"></div>
+        <input id="pasteInput" spellcheck="false" autocomplete="off">
+        <button class="secondary" id="btnPasteDone"></button>
+      </div>
+      <div class="error" id="connectError"></div>
+    </div>
+
+    <div class="msgs" id="msgs"></div>
+
+    <div class="inputrow">
+      <div class="targets"><span class="on" id="tgtPet">🐾</span><span class="off" id="tgtKanban">📋</span></div>
+      <textarea id="input" rows="1"></textarea>
+      <button id="send">↑</button>
+    </div>
+
+    <div class="statusbar">
+      <span class="sdot" id="sdot"></span>
+      <select id="modelSelect"></select>
+      <span class="grow"></span>
+      <span id="statusText"></span>
+      <span class="linkish" id="btnDisconnect"></span>
+    </div>
+  </div>
+  <script src="chat-renderer.js"></script>
+</body>
+</html>
