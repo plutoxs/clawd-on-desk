@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="200" viewBox="0 0 240 200" fill="none">
+  <!-- Cloudling v2 · soft sky: seamless wind currents + layered clouds + stars + paw -->
+  <!-- L1 substrate: horizontal wind currents, whole-period sine so they tile across 240 width -->
+  <g stroke="#6284C5" stroke-width="1.15" stroke-linecap="round" fill="none" opacity="0.06">
+    <path d="M0 34q30 -10 60 0t60 0 60 0 60 0"/>
+    <path d="M0 96q30 10 60 0t60 0 60 0 60 0"/>
+    <path d="M0 158q30 -10 60 0t60 0 60 0 60 0"/>
+  </g>
+  <!-- L2 clouds: two-lobe soft cloud, back layer faint + front layer crisper -->
+  <g fill="#7394D1" opacity="0.055" transform="translate(28 118)">
+    <path d="M6 18c-6 0-11-5-11-11 0-5 4-10 10-10 2-6 8-10 15-10 8 0 15 5 17 13 6 0 11 4 11 10 0 5-4 9-10 9H6Z"/>
+  </g>
+  <g fill="#7394D1" opacity="0.10" transform="translate(150 40)">
+    <path d="M5 15c-5 0-9-4-9-9 0-4 3-8 8-8 2-5 6-8 12-8 7 0 12 4 14 10 5 0 9 3 9 8 0 4-4 7-8 7H5Z"/>
+  </g>
+  <!-- L3 stars + sparkle -->
+  <g fill="#7D9CD8" opacity="0.10">
+    <circle cx="112" cy="66" r="1.7"/>
+    <circle cx="206" cy="150" r="1.5"/>
+    <circle cx="42" cy="176" r="1.4"/>
+    <circle cx="180" cy="128" r="1.3"/>
+  </g>
+  <g stroke="#7D9CD8" stroke-width="1.1" stroke-linecap="round" opacity="0.09">
+    <path d="M96 176v6M93 179h6"/>
+    <path d="M214 92v5M211.5 94.5h5"/>
+  </g>
+  <!-- soft paw -->
+  <g fill="#7D9CD8" opacity="0.085" transform="translate(56 62)">
+    <ellipse cx="2" cy="5" rx="2.4" ry="3"/>
+    <ellipse cx="8" cy="1.6" rx="2.4" ry="3"/>
+    <ellipse cx="14" cy="5" rx="2.4" ry="3"/>
+    <ellipse cx="8" cy="13" rx="6.2" ry="5.4"/>
+  </g>
+</svg>

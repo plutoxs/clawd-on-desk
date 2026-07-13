@@ -87,6 +87,8 @@ function createHarness(overrides = {}) {
     focusSession: (sessionId, options) => calls.push(["focusSession", sessionId, options]),
     setLowPowerIdlePaused: (value) => calls.push(["setLowPowerIdlePaused", value]),
     revealSessionHud: () => calls.push(["revealSessionHud"]),
+    openPetChat: () => calls.push(["openPetChat"]),
+    openPetChatWithPaths: (paths) => calls.push(["openPetChatWithPaths", paths]),
     statPath: async (p) => {
       calls.push(["statPath", p]);
       if (state.statDirs.has(p)) return { isDirectory: () => true };
@@ -128,6 +130,7 @@ test("pet interaction IPC registers owned channels and disposes them", () => {
     "low-power-idle-paused",
     "pause-cursor-polling",
     "pet-drop-paths",
+    "pet-interaction:open-pet-chat",
     "pet-interaction:reveal-session-hud",
     "play-click-reaction",
     "resume-from-reaction",
@@ -145,6 +148,14 @@ test("pet interaction IPC delegates pet-interaction:reveal-session-hud to reveal
   ipcMain.send("pet-interaction:reveal-session-hud");
   assert.deepStrictEqual(calls.filter((c) => c[0] === "revealSessionHud"), [
     ["revealSessionHud"],
+  ]);
+});
+
+test("pet interaction IPC delegates pet-interaction:open-pet-chat to openPetChat", () => {
+  const { ipcMain, calls } = createHarness();
+  ipcMain.send("pet-interaction:open-pet-chat");
+  assert.deepStrictEqual(calls.filter((c) => c[0] === "openPetChat"), [
+    ["openPetChat"],
   ]);
 });
 
@@ -355,21 +366,41 @@ test("pet drop opens a terminal at a dropped directory and pings the hit window 
   assert.deepStrictEqual(sender.sent, ["pet-drop-accepted"]);
 });
 
-test("pet drop resolves a dropped file to its parent directory", async () => {
+test("pet drop opens the chat with a dropped file staged as an attachment", async () => {
   const { ipcMain, calls, state } = createHarness();
   state.statFiles.add("/proj/dir/file.txt");
   const sender = makeDropSender();
 
   await sendDrop(ipcMain, ["/proj/dir/file.txt"], sender);
 
+  assert.deepStrictEqual(calls.filter((c) => c[0] === "openTerminalAt"), []);
   assert.deepStrictEqual(
-    calls.filter((c) => c[0] === "openTerminalAt"),
-    [["openTerminalAt", "/proj/dir"]],
+    calls.filter((c) => c[0] === "openPetChatWithPaths"),
+    [["openPetChatWithPaths", ["/proj/dir/file.txt"]]],
   );
   assert.deepStrictEqual(sender.sent, ["pet-drop-accepted"]);
 });
 
-test("pet drop takes the first usable path only", async () => {
+test("pet drop of multiple files hands all existing files to the chat, skipping failed stats and directories", async () => {
+  const { ipcMain, calls, state } = createHarness();
+  state.statFiles.add("/a.txt");
+  state.statFiles.add("/b.png");
+  state.statDirs.add("/some-dir");
+  const sender = makeDropSender();
+
+  await sendDrop(ipcMain, ["/a.txt", "/missing.txt", "/some-dir", "/b.png"], sender);
+
+  assert.deepStrictEqual(
+    calls.filter((c) => c[0] === "openPetChatWithPaths"),
+    [["openPetChatWithPaths", ["/a.txt", "/b.png"]]],
+  );
+  assert.deepStrictEqual(calls.filter((c) => c[0] === "openTerminalAt"), []);
+  assert.deepStrictEqual(sender.sent, ["pet-drop-accepted"]);
+  const logs = calls.filter((c) => c[0] === "dropLog").map((c) => c[1]);
+  assert.ok(logs.some((m) => m.includes("stat failed") && m.includes("/missing.txt")), logs.join("; "));
+});
+
+test("pet drop routes by the FIRST usable path: leading directory wins over later files", async () => {
   const { ipcMain, calls, state } = createHarness();
   state.statDirs.add("/first");
   state.statDirs.add("/second");
@@ -381,6 +412,7 @@ test("pet drop takes the first usable path only", async () => {
     calls.filter((c) => c[0] === "openTerminalAt"),
     [["openTerminalAt", "/first"]],
   );
+  assert.deepStrictEqual(calls.filter((c) => c[0] === "openPetChatWithPaths"), []);
 });
 
 test("pet drop is disabled on macOS: no stat, no terminal, no accept ping", async () => {
@@ -392,6 +424,7 @@ test("pet drop is disabled on macOS: no stat, no terminal, no accept ping", asyn
 
   assert.deepStrictEqual(calls.filter((c) => c[0] === "statPath"), []);
   assert.deepStrictEqual(calls.filter((c) => c[0] === "openTerminalAt"), []);
+  assert.deepStrictEqual(calls.filter((c) => c[0] === "openPetChatWithPaths"), []);
   assert.deepStrictEqual(sender.sent, []);
   const logs = calls.filter((c) => c[0] === "dropLog").map((c) => c[1]);
   assert.ok(logs.some((m) => m.includes("disabled on macOS")), logs.join("; "));
@@ -407,6 +440,7 @@ test("pet drop is ignored in mini mode and during mini transitions", async () =>
 
     assert.deepStrictEqual(calls.filter((c) => c[0] === "statPath"), []);
     assert.deepStrictEqual(calls.filter((c) => c[0] === "openTerminalAt"), []);
+    assert.deepStrictEqual(calls.filter((c) => c[0] === "openPetChatWithPaths"), []);
     assert.deepStrictEqual(sender.sent, []);
   }
 });
@@ -421,6 +455,7 @@ test("pet drop ignores invalid payloads and failed stats without launching", asy
   await sendDrop(ipcMain, ["/missing"], sender);
 
   assert.deepStrictEqual(calls.filter((c) => c[0] === "openTerminalAt"), []);
+  assert.deepStrictEqual(calls.filter((c) => c[0] === "openPetChatWithPaths"), []);
   assert.deepStrictEqual(sender.sent, []);
   const logs = calls.filter((c) => c[0] === "dropLog").map((c) => c[1]);
   assert.ok(logs.some((m) => m.includes("stat failed") && m.includes("/missing")), logs.join("; "));

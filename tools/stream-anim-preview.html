@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>stream reveal preview</title>
+<!-- Dev-only harness for the pet-chat streaming reveal (词/字级软显 + 爪印光标).
+     Replays a canned reply as cumulative 0.8s gateway edit frames (cursor
+     " ▉" appended mid-stream, stripped on the final frame) through the REAL
+     modules: chat-markdown.js paints, chat-stream-anim.js plans the reveal.
+     Open directly in any browser: `open tools/stream-anim-preview.html`. -->
+<link rel="stylesheet" href="../src/chat-theme-tokens.css">
+<style>
+  body { margin: 0; display: flex; gap: 24px; padding: 24px; background: #14161f; font-family: "PingFang SC", "Segoe UI", sans-serif; }
+  .win { width: 360px; border-radius: 14px; padding: 14px; background: var(--w-bg); color: var(--w-ink); font-size: 13px; line-height: 1.55; }
+  .win h4 { margin: 0 0 10px; font-size: 12px; color: var(--w-mut); font-weight: 600; }
+  .msgs { display: flex; flex-direction: column; gap: 8px; min-height: 320px; }
+
+  /* mirrors chat.html bubble + streaming CSS (keep in sync when iterating) */
+  .msg { max-width: 86%; padding: 7px 12px; border-radius: 14px; word-break: break-word; }
+  .msg.user { align-self: flex-end; background: var(--w-acc-dim); color: var(--w-acc-ink); border-bottom-right-radius: 6px; }
+  .msg.asst { align-self: flex-start; background: var(--w-card); border-bottom-left-radius: 6px; }
+  .msg.md .md-p { margin: 4px 0; }
+  .msg.md > :first-child { margin-top: 0; }
+  .msg.md > :last-child { margin-bottom: 0; }
+  .msg.md .md-code { padding: 0 4px; background: var(--w-well); border-radius: 3px; font-family: ui-monospace, monospace; font-size: 0.92em; }
+  .msg.md .md-list { margin: 4px 0; padding-left: 18px; }
+
+  .msg.asst .sw {
+    display: inline-block;
+    animation: sw-in 0.38s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  }
+  @keyframes sw-in {
+    from { opacity: 0; filter: blur(4px); transform: translateY(3px); }
+    to { opacity: 1; filter: none; transform: none; }
+  }
+  .scaret {
+    display: inline-block;
+    width: 12px; height: 12px;
+    margin-left: 4px;
+    vertical-align: -1px;
+    color: var(--w-acc);
+    animation: scaret-pad 1.1s ease-in-out infinite;
+  }
+  .scaret svg { display: block; width: 100%; height: 100%; }
+  @keyframes scaret-pad {
+    0%, 100% { transform: scale(0.78) rotate(-10deg); opacity: 0.45; }
+    50% { transform: scale(1.06) rotate(10deg); opacity: 0.95; }
+  }
+  button { margin-top: 12px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--w-line); background: var(--w-card); color: var(--w-ink); cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="win" data-skin="clawd">
+  <h4>clawd · 0.8s relay edit frames</h4>
+  <div class="msgs" id="m1"></div>
+  <button onclick="replay('m1')">replay</button>
+</div>
+<div class="win" data-skin="calico">
+  <h4>calico · same stream</h4>
+  <div class="msgs" id="m2"></div>
+  <button onclick="replay('m2')">replay</button>
+</div>
+
+<script src="../src/chat-markdown.js"></script>
+<script src="../src/chat-stream-anim.js"></script>
+<script>
+  const md = window.ClawdChatMarkdown;
+  const anim = window.ClawdChatStreamAnim;
+  const PAW_SVG = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="6" r="2.1"/><circle cx="10" cy="4.6" r="2.1"/><circle cx="14.5" cy="6" r="2.1"/><ellipse cx="10" cy="12.6" rx="4.7" ry="3.9"/></svg>';
+
+  const REPLY = "好的，收到！我刚看了一下你的工作状态：Claude Code 正在跑 `npm test`，已经 4 分钟啦。\n\n今天一共完成了 3 个需求，其中 **lite-kanban 联动** 那个还差最后一步 UAT 验收。要不要我帮你盯着测试跑完，好了叫你？";
+  // cumulative frames the way the gateway edit-streams them (~24+ chars/frame)
+  function frames(text) {
+    const out = [];
+    let i = 0;
+    while (i < text.length) {
+      i = Math.min(text.length, i + 24 + Math.floor(Math.random() * 30));
+      out.push(text.slice(0, i) + (i < text.length ? " ▉" : ""));
+    }
+    return out;
+  }
+
+  // minimal copy of chat-renderer.js's live paint path (same module calls)
+  function eligibleTextNodes(root) {
+    const out = [];
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) {
+      let ok = true;
+      for (let p = n.parentNode; p && p !== root; p = p.parentNode) {
+        if (p.tagName === "PRE") { ok = false; break; }
+      }
+      if (ok && n.nodeValue) out.push(n);
+    }
+    return out;
+  }
+  function revealTail(node, delta) {
+    const nodes = eligibleTextNodes(node);
+    const segs = [];
+    let remaining = delta.length;
+    for (let i = nodes.length - 1; i >= 0 && remaining > 0; i--) {
+      const take = Math.min(nodes[i].nodeValue.length, remaining);
+      segs.unshift({ tn: nodes[i], start: nodes[i].nodeValue.length - take });
+      remaining -= take;
+    }
+    const plans = segs.map((s) => anim.revealTokens(s.tn.nodeValue.slice(s.start)));
+    const units = plans.reduce((a, p) => a + p.filter((t) => !t.space).length, 0);
+    const step = anim.revealStepMs(units);
+    let wi = 0;
+    for (let k = 0; k < segs.length; k++) {
+      const { tn, start } = segs[k];
+      const frag = document.createDocumentFragment();
+      if (start) frag.appendChild(document.createTextNode(tn.nodeValue.slice(0, start)));
+      for (const tok of plans[k]) {
+        if (tok.space) frag.appendChild(document.createTextNode(tok.text));
+        else {
+          const span = document.createElement("span");
+          span.className = "sw";
+          span.textContent = tok.text;
+          span.style.animationDelay = `${Math.round(wi * step)}ms`;
+          wi += 1;
+          frag.appendChild(span);
+        }
+      }
+      tn.parentNode.replaceChild(frag, tn);
+    }
+  }
+  function setCaret(node, on) {
+    const old = node.querySelector(".scaret");
+    if (old) old.remove();
+    if (!on) return;
+    const c = document.createElement("span");
+    c.className = "scaret";
+    c.innerHTML = PAW_SVG;
+    const nodes = eligibleTextNodes(node);
+    const last = nodes[nodes.length - 1];
+    if (last && last.parentNode) last.parentNode.insertBefore(c, last.nextSibling);
+    else node.appendChild(c);
+  }
+
+  function replay(id) {
+    const msgs = document.getElementById(id);
+    msgs.textContent = "";
+    const user = document.createElement("div");
+    user.className = "msg user";
+    user.textContent = "在忙什么呢？";
+    msgs.appendChild(user);
+    const node = document.createElement("div");
+    node.className = "msg asst md";
+    node._raw = "";
+    msgs.appendChild(node);
+    setCaret(node, true);
+    const fs = frames(REPLY);
+    fs.forEach((frame, i) => {
+      setTimeout(() => {
+        const { text, streaming } = anim.splitStreamCursor(frame);
+        const delta = anim.appendedDelta(node._raw, text);
+        node._raw = text;
+        md.renderMarkdownInto(node, text, {});
+        if (delta && delta.trim()) revealTail(node, delta);
+        setCaret(node, streaming);
+      }, 500 + i * 800);
+    });
+  }
+  replay("m1");
+  replay("m2");
+</script>
+</body>
+</html>

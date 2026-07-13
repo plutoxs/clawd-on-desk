@@ -524,6 +524,16 @@ describe("session HUD v5 three-state runtime contracts (source-level)", () => {
     );
   });
 
+  it("revealFromPet toggles closed on a second click (clearReveal when already clickRevealed)", () => {
+    const revealFn = src.match(/function revealFromPet\(\)\s*\{[\s\S]*?\n  \}/);
+    assert.ok(revealFn, "revealFromPet function missing");
+    // The already-revealed branch must dismiss the HUD, not just refresh grace.
+    assert.ok(
+      /if\s*\(clickRevealed\)\s*\{[\s\S]{0,120}clearReveal\(\)/.test(revealFn[0]),
+      "revealFromPet must clearReveal() when clickRevealed is already true (toggle off)"
+    );
+  });
+
   it("handlePinnedChanged(false) reads real hudWindow.isVisible(), NOT shouldShow() (HIGH 2 fix)", () => {
     const pinFn = src.match(/function handlePinnedChanged\([\s\S]*?\n  \}/);
     assert.ok(pinFn, "handlePinnedChanged function missing");

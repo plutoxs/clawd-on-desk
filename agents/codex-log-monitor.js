@@ -687,6 +687,7 @@ class CodexLogMonitor {
     const agentPid = this._resolveTrackedAgentPid(tracked);
     this._onStateChange(tracked.sessionId, state, event, {
       cwd: tracked.cwd,
+      transcriptPath: tracked.filePath,
       sourcePid: extra && Object.prototype.hasOwnProperty.call(extra, "sourcePid")
         ? extra.sourcePid
         : agentPid,

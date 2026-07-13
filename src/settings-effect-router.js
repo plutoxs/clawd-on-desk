@@ -56,6 +56,7 @@ function createSettingsEffectRouter(options = {}) {
   const sendDashboardI18n = options.sendDashboardI18n || noop;
   const sendSessionHudI18n = options.sendSessionHudI18n || noop;
   const sendPetChatI18n = options.sendPetChatI18n || noop;
+  const applyHermesRelayEnabled = options.applyHermesRelayEnabled || noop;
   const emitSessionSnapshot = options.emitSessionSnapshot || noop;
   const cleanStaleSessions = options.cleanStaleSessions || noop;
   const syncPermissionShortcuts = options.syncPermissionShortcuts || noop;
@@ -99,6 +100,9 @@ function createSettingsEffectRouter(options = {}) {
     }
     if ("lowPowerIdleMode" in changes) {
       sendToRenderer("low-power-idle-mode-change", changes.lowPowerIdleMode);
+    }
+    if ("hermesRelayEnabled" in changes) {
+      safeCall(logWarn, "Clawd: hermes relay toggle failed:", applyHermesRelayEnabled);
     }
     if ("keepAwakeWhileWorking" in changes) {
       safeCall(logWarn, "Clawd: reconcilePowerSaveBlocker failed:", reconcilePowerSaveBlocker);

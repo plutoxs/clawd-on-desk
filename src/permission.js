@@ -6,7 +6,7 @@ const { getDefaultShortcuts } = require("./shortcut-actions");
 const { keepOutOfTaskbar } = require("./taskbar");
 const { clampTextScale, scaleWidth, scaleHeight, applyZoomToWindow } = require("./text-scale");
 const { createTranslator } = require("./i18n");
-const { firstStringValue } = require("./bubble-format");
+const { firstStringValue, formatDetail, detectIrreversible } = require("./bubble-format");
 const path = require("path");
 const http = require("http");
 const {
@@ -123,6 +123,14 @@ function shouldSuppressKimiNotifyBubble(ctx) {
   return !!(ctx.doNotDisturb || !policy.enabled || !kimiBubblesEnabled);
 }
 
+// Hermes proactive messages (reminders / cron output delivered to the pet
+// channel). DND queueing happens in main's proactive wiring BEFORE this is
+// called; the guard here is the belt to the wiring's braces.
+function shouldSuppressHermesMessageBubble(ctx) {
+  const policy = getPolicy(ctx, "notification");
+  return !!(ctx.doNotDisturb || !policy.enabled);
+}
+
 function getPolicy(ctx, kind) {
   if (typeof ctx.getBubblePolicy === "function") {
     try {
@@ -224,7 +232,7 @@ function buildCopilotPermissionResponseBody(decisionOrBehavior, message) {
 }
 
 function isPassiveNotifyEntry(permEntry) {
-  return !!(permEntry && (permEntry.isCodexNotify || permEntry.isKimiNotify));
+  return !!(permEntry && (permEntry.isCodexNotify || permEntry.isKimiNotify || permEntry.isHermesMessage));
 }
 
 function computePassiveNotifyRemainingMs(createdAt, autoCloseMs, now = Date.now()) {
@@ -402,6 +410,10 @@ const t = createTranslator(() => ctx.lang);
 
 // Each entry: { res, abortHandler, suggestions, sessionId, bubble, hideTimer, toolName, toolInput, resolvedSuggestion, createdAt, measuredHeight }
 const pendingPermissions = [];
+// Stable per-entry id so the dashboard (a local UI consumer, like the bubble)
+// can name a pending approval across snapshot round-trips without shipping the
+// entry object over IPC. Assigned lazily in addPendingPermission.
+let approvalIdCounter = 0;
 // Pure-metadata tools auto-allowed without showing a bubble (zero side effects)
 const PASSTHROUGH_TOOLS = new Set([
   "TaskCreate", "TaskUpdate", "TaskGet", "TaskList", "TaskStop", "TaskOutput",
@@ -447,8 +459,7 @@ function getActionablePermissions() {
   return pendingPermissions.filter(
     p => !isHardwareBuddyTestPermission(p)
       && !p.isElicitation
-      && !p.isCodexNotify
-      && !p.isKimiNotify
+      && !isPassiveNotifyEntry(p)
       && p.toolName !== "ExitPlanMode"
   );
 }
@@ -659,7 +670,7 @@ function maybeAutoApprovePermission(permEntry) {
   if (typeof ctx.isAutoApproveAllEnabled !== "function" || !ctx.isAutoApproveAllEnabled()) {
     return false;
   }
-  if (permEntry.isCodexNotify || permEntry.isKimiNotify) return false;
+  if (isPassiveNotifyEntry(permEntry)) return false;
   if (isHardwareBuddyTestPermission(permEntry)) return false;
 
   // Elicitation (AskUserQuestion / Hermes clarify): a bare "allow" with no
@@ -775,7 +786,7 @@ function showPermissionBubble(permEntry) {
 // dismissal via dismissPassiveNotify and must not be auto-closed through this
 // path — their UI lifecycle is decoupled from the agent's response channel.
 function armPermissionAutoCloseTimer(permEntry) {
-  if (!permEntry || permEntry.isCodexNotify || permEntry.isKimiNotify) return;
+  if (!permEntry || isPassiveNotifyEntry(permEntry)) return;
   if (permEntry.autoCloseTimer) {
     clearTimeout(permEntry.autoCloseTimer);
     permEntry.autoCloseTimer = null;
@@ -812,13 +823,12 @@ function notifyPermissionsChanged(reason) {
 }
 
 function notifyPermissionResolved(permEntry, reason) {
-  if (!permEntry || permEntry.isCodexNotify || permEntry.isKimiNotify) return;
+  if (!permEntry || isPassiveNotifyEntry(permEntry)) return;
   if (typeof ctx.onPermissionResolved !== "function") return;
   const hasPendingForSession = pendingPermissions.some((entry) =>
     entry
     && entry.sessionId === permEntry.sessionId
-    && !entry.isCodexNotify
-    && !entry.isKimiNotify
+    && !isPassiveNotifyEntry(entry)
   );
   try {
     ctx.onPermissionResolved(permEntry, {
@@ -831,6 +841,10 @@ function notifyPermissionResolved(permEntry, reason) {
 }
 
 function addPendingPermission(permEntry, reason = "added") {
+  if (permEntry && !permEntry.approvalId) {
+    approvalIdCounter += 1;
+    permEntry.approvalId = `ap${approvalIdCounter}`;
+  }
   pendingPermissions.push(permEntry);
   notifyPermissionsChanged(reason);
   return permEntry;
@@ -921,7 +935,7 @@ function isRemoteRichApprovalSupported(permEntry) {
 function isRemoteApprovalActionable(permEntry) {
   if (!permEntry || typeof permEntry !== "object") return false;
   if (permEntry.isElicitation) return true;
-  if (permEntry.isCodexNotify || permEntry.isKimiNotify || permEntry.isOpencode || permEntry.isAntigravity || permEntry.isCopilotCli) return false;
+  if (isPassiveNotifyEntry(permEntry) || permEntry.isOpencode || permEntry.isAntigravity || permEntry.isCopilotCli) return false;
   if (permEntry.toolName === "ExitPlanMode" || permEntry.toolName === "AskUserQuestion") return false;
   if (PASSTHROUGH_TOOLS.has(permEntry.toolName)) return false;
   // Headless sessions auto-deny locally; mirror that on the Telegram side so a
@@ -1445,6 +1459,110 @@ function handleRemoteApprovalDecision(permEntry, decision, sourceName) {
   return true;
 }
 
+// ── dashboard approval surface (local UI consumer, like the bubble) ──
+//
+// The dashboard is a local, trusted Electron window: unlike the Telegram
+// transport it reads pendingPermissions directly (injected into the session
+// snapshot) and decides over IPC, reusing handleRemoteApprovalDecision so
+// every channel shares one decision path. Because a decision removes the
+// entry from pendingPermissions and fires notifyRemoteApprovalResolved, a
+// dashboard decision instantly voids the Telegram card and vice-versa — no
+// extra sync wiring.
+
+function dashboardApprovalKind(permEntry) {
+  if (permEntry.isElicitation) return "elicitation";
+  if (permEntry.toolName === "ExitPlanMode") return "plan";
+  return "permission";
+}
+
+// Passive notifications (codex/kimi/hermes) and hardware-buddy test bubbles
+// are informational, not approvals; passthrough tools never surface at all.
+function isDashboardApprovable(permEntry) {
+  if (!permEntry) return false;
+  if (isPassiveNotifyEntry(permEntry)) return false;
+  if (isHardwareBuddyTestPermission(permEntry)) return false;
+  if (PASSTHROUGH_TOOLS.has(permEntry.toolName)) return false;
+  return true;
+}
+
+// Ensure an entry that never went through addPendingPermission still gets a
+// stable id before it's named to the dashboard.
+function ensureApprovalId(permEntry) {
+  if (!permEntry.approvalId) {
+    approvalIdCounter += 1;
+    permEntry.approvalId = `ap${approvalIdCounter}`;
+  }
+  return permEntry.approvalId;
+}
+
+function getDashboardApprovals() {
+  const out = [];
+  for (const perm of pendingPermissions) {
+    if (!isDashboardApprovable(perm)) continue;
+    const kind = dashboardApprovalKind(perm);
+    const base = {
+      approvalId: ensureApprovalId(perm),
+      sessionId: perm.sessionId || null,
+      agentId: perm.agentId || "claude-code",
+      toolName: perm.toolName || "",
+      kind,
+      createdAt: perm.createdAt || null,
+    };
+    if (kind === "elicitation") {
+      const payload = buildRemoteElicitationPayload(perm);
+      if (!payload) continue;
+      out.push({ ...base, title: payload.title, detail: payload.detail, questions: payload.questions });
+    } else if (kind === "plan") {
+      const planText = firstStringValue(perm.toolInput || {}, ["plan", "Plan", "content"]) || "";
+      out.push({
+        ...base,
+        title: interpolate(t("approvalPlanReviewTitle"), "{agent}", base.agentId),
+        plan: compactRemoteApprovalText(planText, 4000),
+      });
+    } else {
+      const payload = buildRemoteApprovalPayload(perm);
+      out.push({
+        ...base,
+        title: payload.title,
+        detail: payload.detail,
+        suggestions: payload.suggestions || [],
+        // Dashboard's edge over Telegram: it's on the same machine as a trusted
+        // operator, so it CAN inline the real command/target that Telegram
+        // deliberately withholds. Rendered as text only, never executed.
+        command: formatDetail(perm.toolName, perm.toolInput || {}) || "",
+        irreversible: detectIrreversible(perm.toolName, perm.toolInput || {}) || null,
+      });
+    }
+  }
+  return out;
+}
+
+// Decide a dashboard-surfaced approval by id. decision follows the shared
+// remote contract: "allow" | "deny" | "terminal" | "suggestion:<i>" |
+// { type: "elicitation-submit", answers } | { type: "plan-feedback", feedback }.
+function decideDashboardApproval(approvalId, decision) {
+  const perm = pendingPermissions.find((p) => p && p.approvalId === approvalId);
+  if (!perm) return { ok: false, status: "not-found" };
+  // Plan review has no remote-decision handler (Telegram never shows plans);
+  // route it through the same paths the desktop plan bubble uses.
+  if (perm.toolName === "ExitPlanMode") {
+    if (decision && typeof decision === "object" && decision.type === "plan-feedback") {
+      // Same contract as the desktop plan bubble: deny + reason feeds the
+      // feedback back to Claude as a plan-revision system message.
+      const feedback = typeof decision.feedback === "string" ? decision.feedback.trim() : "";
+      if (!feedback) dismissPermissionForTerminal(perm);
+      else resolvePermissionEntry(perm, "deny", feedback);
+    } else if (decision === "allow") {
+      resolvePermissionEntry(perm, "allow");
+    } else {
+      resolvePermissionEntry(perm, "deny");
+    }
+    return { ok: true, status: "decided" };
+  }
+  handleRemoteApprovalDecision(perm, decision, "dashboard");
+  return { ok: true, status: "decided" };
+}
+
 function applyPermissionSuggestion(perm, index, options = {}) {
   const suggestion = perm && Array.isArray(perm.suggestions) ? perm.suggestions[index] : null;
   if (!suggestion) return false;
@@ -1472,8 +1590,12 @@ function applyPermissionSuggestion(perm, index, options = {}) {
 }
 
   function resolvePermissionEntry(permEntry, behavior, message) {
-    // Codex notify bubbles have no HTTP connection — route to dedicated cleanup
-    if (permEntry.isCodexNotify || permEntry.isKimiNotify) {
+    // Passive notify bubbles have no HTTP connection — route to dedicated cleanup
+    if (isPassiveNotifyEntry(permEntry)) {
+      // Hermes message bubble: the primary button opens the pet chat window.
+      if (permEntry.isHermesMessage && behavior === "allow" && typeof ctx.openPetChat === "function") {
+        try { ctx.openPetChat(); } catch {}
+      }
       dismissPassiveNotify(permEntry, `resolve:${behavior || "unknown"}`);
       return;
     }
@@ -2033,9 +2155,52 @@ function showKimiNotifyBubble({ sessionId, command, toolName, permissionAction, 
   schedulePassiveNotifyAutoExpire(permEntry, policy.autoCloseMs);
 }
 
+// Hermes proactive message → passive bubble beside the pet. Repeat messages
+// merge into the live bubble ("你有 N 条新消息") instead of stacking; the
+// primary button opens the pet chat window (full text lives in its history).
+function showHermesMessageBubble({ text, count }) {
+  if (shouldSuppressHermesMessageBubble(ctx)) {
+    permLog(`hermes message suppressed: dnd=${ctx.doNotDisturb}`);
+    return;
+  }
+  const policy = getPolicy(ctx, "notification");
+  const existing = pendingPermissions.find((p) => p && p.isHermesMessage);
+  if (existing) {
+    existing.hermesCount = (existing.hermesCount || 1) + (Number(count) || 1);
+    existing.toolInput = { text: String(text || ""), count: existing.hermesCount };
+    existing.createdAt = Date.now();
+    permLog(`hermes message merge: count=${existing.hermesCount}`);
+    syncPermissionBubbleContent(existing);
+    schedulePassiveNotifyAutoExpire(existing, policy.autoCloseMs);
+    return;
+  }
+  const permEntry = {
+    res: null,
+    abortHandler: null, suggestions: [],
+    sessionId: null, bubble: null, hideTimer: null,
+    toolName: "HermesMessage",
+    toolInput: { text: String(text || ""), count: Number(count) || 1 },
+    hermesCount: Number(count) || 1,
+    resolvedSuggestion: null, createdAt: Date.now(),
+    isElicitation: false, isHermesMessage: true,
+    agentId: "hermes",
+    autoExpireTimer: null,
+  };
+  addPendingPermission(permEntry, "passive-added");
+  showPermissionBubble(permEntry);
+  permLog(`passive notify show: agent=hermes autoCloseMs=${policy.autoCloseMs}`);
+  schedulePassiveNotifyAutoExpire(permEntry, policy.autoCloseMs);
+}
+
+function clearHermesMessageBubbles(reason = "hermes-clear") {
+  const toRemove = pendingPermissions.filter((p) => p && p.isHermesMessage);
+  for (const perm of toRemove) dismissPassiveNotify(perm, reason);
+}
+
 function getPassiveNotifyAgentId(permEntry) {
   if (permEntry?.isCodexNotify) return "codex";
   if (permEntry?.isKimiNotify) return "kimi-cli";
+  if (permEntry?.isHermesMessage) return "hermes";
   return permEntry?.agentId || "unknown";
 }
 
@@ -2180,7 +2345,7 @@ function dismissPermissionsForDnd() {
   const toDismiss = pendingPermissions.filter(Boolean);
   if (toDismiss.length === 0) return 0;
   for (const perm of toDismiss) {
-    if (perm.isCodexNotify || perm.isKimiNotify) {
+    if (isPassiveNotifyEntry(perm)) {
       dismissPassiveNotify(perm, "dnd-enabled");
       continue;
     }
@@ -2244,6 +2409,8 @@ return {
   handleBubbleHeight, handleDecide, cleanup,
   showCodexNotifyBubble, clearCodexNotifyBubbles,
   showKimiNotifyBubble, clearKimiNotifyBubbles,
+  showHermesMessageBubble, clearHermesMessageBubbles,
+  getDashboardApprovals, decideDashboardApproval,
   refreshPassiveNotifyAutoClose,
   refreshPermissionAutoCloseForPolicy,
   dismissPermissionsByAgent, dismissInteractivePermissionBubbles,

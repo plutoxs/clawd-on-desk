@@ -1,0 +1,376 @@
+/* Hallmark · component: conversation surface · genre: playful · themes: Clawd / Calico / Cloudling
+ * states: default · hover · focus · active · disabled · loading · error · success
+ * contrast: tuned for compact desktop chat · Telegram-inspired hierarchy, original Clawd skins
+ * pre-emit critique: P5 H5 E4 S5 R5 V5
+ */
+
+.win {
+  --w-chat-pattern: none;
+  --w-chat-pattern-size: auto;
+  --w-header-bg: var(--w-bg);
+  --w-chat-canvas: var(--w-bg);
+  --w-composer-bg: var(--w-railbg);
+  --w-msg-asst-bg: var(--w-card);
+  --w-msg-asst-ink: var(--w-ink);
+  --w-msg-user-bg: var(--w-acc-dim);
+  --w-msg-user-ink: var(--w-acc-ink);
+  --w-bubble-line: var(--w-line);
+  --w-field-line: var(--w-line);
+  --w-focus: var(--w-acc);
+  --w-danger-ink: oklch(98% 0.008 35);
+  --w-success-surface: oklch(88% 0.07 145);
+  --w-error-surface: oklch(90% 0.06 25);
+  --w-shadow-bubble: 0 1px 2px oklch(12% 0.02 270 / 0.14);
+  --w-space-2xs: 4px;
+  --w-space-xs: 8px;
+  --w-space-sm: 12px;
+  --w-space-md: 16px;
+  --w-dur-micro: 120ms;
+  --w-dur-short: 180ms;
+  --w-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --w-ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+}
+
+/* Clawd — compact pixel terminal: dark navy, ember messages, circuit-paw tile. */
+.win[data-skin="clawd"] {
+  --w-bg: oklch(20% 0.026 268);
+  --w-railbg: oklch(17% 0.024 268);
+  --w-card: oklch(25% 0.028 268);
+  --w-well: oklch(16% 0.021 268);
+  --w-line: oklch(39% 0.028 268);
+  --w-frame: oklch(42% 0.034 268);
+  --w-ink: oklch(94% 0.014 82);
+  --w-mut: oklch(72% 0.025 268);
+  --w-acc: oklch(67% 0.16 36);
+  --w-acc-dim: oklch(31% 0.07 36);
+  --w-acc-ink: oklch(88% 0.075 42);
+  --w-acc-contrast: oklch(18% 0.03 36);
+  --w-ok: oklch(76% 0.12 145);
+  --w-err: oklch(67% 0.17 25);
+  --w-run: oklch(78% 0.14 75);
+  --w-header-bg: oklch(19% 0.026 268);
+  --w-chat-canvas: oklch(18% 0.024 268);
+  --w-composer-bg: oklch(17% 0.024 268);
+  --w-msg-asst-bg: oklch(25% 0.028 268);
+  --w-msg-asst-ink: oklch(94% 0.014 82);
+  --w-msg-user-bg: oklch(43% 0.115 36);
+  --w-msg-user-ink: oklch(97% 0.012 42);
+  --w-bubble-line: oklch(39% 0.028 268);
+  --w-field-line: oklch(42% 0.034 268);
+  --w-focus: oklch(98% 0.008 82);
+  --w-success-surface: oklch(32% 0.06 145);
+  --w-error-surface: oklch(31% 0.08 25);
+  --w-shadow-bubble: 2px 2px 0 oklch(11% 0.018 268 / 0.5);
+  --w-chat-pattern: url("../assets/backgrounds/chat/clawd-chat-background.png");
+  --w-chat-pattern-size: 420px 420px;
+}
+
+/* Calico — warm paper: oat canvas, tangerine bubble, yarn-and-paw tile. */
+.win[data-skin="calico"] {
+  --w-bg: oklch(96% 0.022 76);
+  --w-railbg: oklch(92% 0.027 76);
+  --w-card: oklch(99% 0.008 76);
+  --w-well: oklch(90% 0.028 76);
+  --w-line: oklch(82% 0.025 70);
+  --w-frame: oklch(84% 0.03 76);
+  --w-ink: oklch(28% 0.038 55);
+  --w-mut: oklch(48% 0.045 67);
+  --w-acc: oklch(56% 0.145 55);
+  --w-acc-dim: oklch(91% 0.052 58);
+  --w-acc-ink: oklch(43% 0.11 52);
+  --w-acc-contrast: oklch(99% 0.008 76);
+  --w-ok: oklch(58% 0.12 145);
+  --w-err: oklch(56% 0.15 25);
+  --w-run: oklch(62% 0.13 72);
+  --w-header-bg: oklch(96% 0.022 76);
+  --w-chat-canvas: oklch(94% 0.026 76);
+  --w-composer-bg: oklch(92% 0.027 76);
+  --w-msg-asst-bg: oklch(99% 0.008 76);
+  --w-msg-asst-ink: oklch(28% 0.038 55);
+  --w-msg-user-bg: oklch(79% 0.095 58);
+  --w-msg-user-ink: oklch(27% 0.055 48);
+  --w-bubble-line: oklch(84% 0.028 76);
+  --w-field-line: oklch(80% 0.035 70);
+  --w-focus: oklch(25% 0.04 55);
+  --w-success-surface: oklch(90% 0.06 145);
+  --w-error-surface: oklch(91% 0.055 25);
+  --w-shadow-bubble: 0 2px 5px oklch(35% 0.04 65 / 0.12);
+  --w-chat-pattern: url("../assets/backgrounds/chat/calico-chat-background.png");
+  --w-chat-pattern-size: 440px 440px;
+}
+
+/* Cloudling — morning air: blue-grey canvas, periwinkle bubble, cloud-wind tile. */
+.win[data-skin="cloudling"] {
+  --w-bg: oklch(96% 0.018 250);
+  --w-railbg: oklch(92% 0.026 250);
+  --w-card: oklch(99% 0.007 250);
+  --w-well: oklch(90% 0.027 250);
+  --w-line: oklch(82% 0.026 250);
+  --w-frame: oklch(84% 0.035 250);
+  --w-ink: oklch(32% 0.045 260);
+  --w-mut: oklch(48% 0.042 258);
+  --w-acc: oklch(56% 0.13 260);
+  --w-acc-dim: oklch(91% 0.045 255);
+  --w-acc-ink: oklch(45% 0.105 260);
+  --w-acc-contrast: oklch(99% 0.007 250);
+  --w-ok: oklch(61% 0.12 154);
+  --w-err: oklch(61% 0.14 25);
+  --w-run: oklch(66% 0.13 75);
+  --w-header-bg: oklch(96% 0.018 250);
+  --w-chat-canvas: oklch(94% 0.025 250);
+  --w-composer-bg: oklch(92% 0.026 250);
+  --w-msg-asst-bg: oklch(99% 0.007 250);
+  --w-msg-asst-ink: oklch(32% 0.045 260);
+  --w-msg-user-bg: oklch(74% 0.095 255);
+  --w-msg-user-ink: oklch(24% 0.06 264);
+  --w-bubble-line: oklch(84% 0.032 250);
+  --w-field-line: oklch(79% 0.04 252);
+  --w-focus: oklch(24% 0.05 260);
+  --w-success-surface: oklch(91% 0.055 154);
+  --w-error-surface: oklch(91% 0.05 25);
+  --w-shadow-bubble: 0 2px 6px oklch(34% 0.05 255 / 0.12);
+  --w-chat-pattern: url("../assets/backgrounds/chat/cloudling-chat-background.png");
+  --w-chat-pattern-size: 460px 460px;
+}
+
+/* Telegram DNA: fixed chrome, quiet patterned canvas, short readable bubbles. */
+.titlebar {
+  min-height: 42px;
+  padding-block: var(--w-space-xs);
+  background: var(--w-header-bg);
+  border-bottom: 1px solid var(--w-line);
+}
+
+.titlebar .title {
+  letter-spacing: -0.015em;
+}
+
+.msgs {
+  gap: var(--w-space-xs);
+  padding: var(--w-space-sm) var(--w-space-md) var(--w-space-md);
+  background-color: var(--w-chat-canvas);
+  background-image: var(--w-chat-pattern);
+  background-size: var(--w-chat-pattern-size);
+  background-repeat: repeat;
+}
+
+.msg {
+  position: relative;
+  max-width: 82%;
+  padding: var(--w-space-xs) var(--w-space-sm);
+  line-height: 1.48;
+  border: 1px solid var(--w-bubble-line);
+  box-shadow: var(--w-shadow-bubble);
+}
+
+/* Bubble tail — a Telegram-style petal, not a hard triangle: a concave sweep
+   that flows out of the bubble's bottom corner to a point. Same fill as the
+   bubble with a 3px overlap so no seam shows, plus a whisper of drop shadow so
+   tail and bubble read as one surface. Flat attach edge sits at x=0; the
+   assistant side mirrors with scaleX(-1). */
+.msg::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  width: 12px;
+  height: 14px;
+  background: inherit;
+  clip-path: path("M0 0 C1.6 7.6 5.6 12.2 12 14 L0 14 Z");
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.1));
+}
+
+.msg.user {
+  background: var(--w-msg-user-bg);
+  color: var(--w-msg-user-ink);
+  border-color: var(--w-msg-user-bg);
+  /* the petal tail IS the corner on this side — a rounded corner next to it
+     would leave a sliver gap */
+  border-bottom-right-radius: 0;
+}
+
+.msg.user::after {
+  right: -9px;
+}
+
+.msg.asst {
+  background: var(--w-msg-asst-bg);
+  color: var(--w-msg-asst-ink);
+  border-bottom-left-radius: 0;
+}
+
+.msg.asst::after {
+  left: -9px;
+  transform: scaleX(-1);
+}
+
+/* Pixel-terminal skin: a curve would betray the 8-bit look — stepped
+   staircase tail instead, no soft shadow. */
+.win[data-skin="clawd"] .msg::after {
+  width: 9px;
+  height: 10px;
+  clip-path: polygon(0% 0%, 0% 100%, 100% 100%, 100% 72%, 60% 72%, 60% 40%, 30% 40%, 30% 0%);
+  filter: none;
+}
+.win[data-skin="clawd"] .msg.user::after { right: -7px; }
+.win[data-skin="clawd"] .msg.asst::after { left: -7px; }
+
+.sysline {
+  padding: var(--w-space-2xs) var(--w-space-xs);
+  border-radius: 999px;
+  background: var(--w-chat-canvas);
+  box-shadow: 0 0 0 1px var(--w-line);
+}
+
+.inputrow {
+  gap: var(--w-space-xs);
+  padding: var(--w-space-xs) var(--w-space-sm) var(--w-space-2xs);
+  background: var(--w-composer-bg);
+}
+
+#input {
+  min-height: 34px;
+  border-color: var(--w-field-line);
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+  padding: var(--w-space-xs) var(--w-space-sm);
+}
+
+#attach,
+#send,
+[data-chat-action="send"] {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 999px;
+  transition: transform var(--w-dur-micro) var(--w-ease-out),
+              background-color var(--w-dur-short) var(--w-ease-out),
+              color var(--w-dur-short) var(--w-ease-out);
+}
+
+#attach {
+  border: 1px solid var(--w-field-line);
+  background: var(--w-card);
+}
+
+#send,
+[data-chat-action="send"] {
+  border: none;
+  background: var(--w-acc);
+  color: var(--w-acc-contrast);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #attach:hover,
+  #attach.is-hover {
+    color: var(--w-acc);
+    background: var(--w-acc-dim);
+  }
+
+  #send:hover,
+  [data-chat-action="send"]:hover,
+  [data-chat-action="send"].is-hover {
+    transform: translateY(-1px);
+  }
+}
+
+#attach:active,
+#send:active,
+[data-chat-action="send"]:active,
+[data-chat-action="send"].is-active {
+  transform: translateY(1px);
+  transition-duration: var(--w-dur-micro);
+  transition-timing-function: var(--w-ease-in);
+}
+
+button:focus-visible,
+textarea:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible,
+[data-chat-action="send"].is-focus {
+  outline: 2px solid var(--w-focus);
+  outline-offset: 2px;
+}
+
+#input:focus,
+#input.is-focus {
+  border-color: var(--w-field-line);
+  background: var(--w-card);
+}
+
+#send:disabled,
+[data-chat-action="send"]:disabled,
+[data-chat-action="send"][aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+#send[aria-busy="true"],
+[data-chat-action="send"][aria-busy="true"],
+[data-chat-action="send"].is-loading {
+  position: relative;
+  cursor: wait;
+}
+
+#send[aria-busy="true"] svg,
+[data-chat-action="send"][aria-busy="true"] svg,
+[data-chat-action="send"].is-loading svg {
+  opacity: 0;
+}
+
+#send[aria-busy="true"]::after,
+[data-chat-action="send"][aria-busy="true"]::after,
+[data-chat-action="send"].is-loading::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 999px;
+  animation: chat-send-spin 800ms linear infinite;
+}
+
+.inputrow[data-state="error"] #input,
+#input.is-error,
+[data-chat-action="send"].is-error,
+#send.stop {
+  border-color: var(--w-err);
+  background: var(--w-error-surface);
+  color: var(--w-err);
+}
+
+.inputrow[data-state="success"] #input,
+#input.is-success,
+[data-chat-action="send"].is-success {
+  border-color: var(--w-ok);
+  background: var(--w-success-surface);
+  color: var(--w-ink);
+}
+
+#send.stop {
+  color: var(--w-danger-ink);
+}
+
+.statusbar {
+  min-height: 29px;
+  padding-block: var(--w-space-2xs);
+  background: var(--w-composer-bg);
+}
+
+@keyframes chat-send-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #attach,
+  #send,
+  [data-chat-action="send"] {
+    transition-duration: 0ms;
+  }
+
+  #send[aria-busy="true"]::after,
+  [data-chat-action="send"][aria-busy="true"]::after,
+  [data-chat-action="send"].is-loading::after {
+    animation-duration: 1600ms;
+  }
+}

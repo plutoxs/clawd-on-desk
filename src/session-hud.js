@@ -481,15 +481,17 @@ module.exports = function initSessionHud(ctx) {
     }
   }
 
-  // Public API: user clicked the pet to reveal HUD.
+  // Public API: user clicked the pet to toggle the HUD — reveal it, or dismiss
+  // it when it's already click-revealed (a second click closes the list).
   function revealFromPet() {
-    if (!baseEligible(latestSnapshot)) return;
     if (ctx.sessionHudPinned === true) return;     // pinned already always-show
     if (clickRevealed) {
-      // Already revealed — refresh grace as a click tolerance.
-      visibleHoldUntil = Date.now() + HIDE_GRACE_MS;
+      // Already click-revealed → this click toggles it closed.
+      clearReveal();
+      syncSessionHud(latestSnapshot);
       return;
     }
+    if (!baseEligible(latestSnapshot)) return;
     clickRevealed = true;
     visibleHoldUntil = Date.now() + HIDE_GRACE_MS;  // seed
     syncSessionHud(latestSnapshot, { sendSnapshot: true });

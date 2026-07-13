@@ -1,7 +1,5 @@
 "use strict";
 
-const path = require("path");
-
 function requiredDependency(value, name) {
   if (!value) throw new Error(`registerPetInteractionIpc requires ${name}`);
   return value;
@@ -51,6 +49,14 @@ function registerPetInteractionIpc(options = {}) {
   const showDashboard = requiredDependency(options.showDashboard, "showDashboard");
   const focusSession = requiredDependency(options.focusSession, "focusSession");
   const revealSessionHud = requiredDependency(options.revealSessionHud, "revealSessionHud");
+  // Optional: double-click on the pet opens the chat window; older callers
+  // (and tests) that don't wire it just no-op.
+  const openPetChat = typeof options.openPetChat === "function" ? options.openPetChat : () => {};
+  // Optional: dropped FILES open the chat window with the paths staged as
+  // attachments (dropped directories keep the #459 open-terminal behavior).
+  const openPetChatWithPaths = typeof options.openPetChatWithPaths === "function"
+    ? options.openPetChatWithPaths
+    : () => {};
   const setLowPowerIdlePaused = requiredDependency(
     options.setLowPowerIdlePaused,
     "setLowPowerIdlePaused"
@@ -135,13 +141,19 @@ function registerPetInteractionIpc(options = {}) {
     revealSessionHud();
   });
 
-  // OS file drop from the hit window (#459, Windows/Linux only): first path
-  // wins, files resolve to their parent directory, then open a plain terminal
-  // there (no agent). The accept ping goes back to the SENDING window (hit
+  on("pet-interaction:open-pet-chat", () => {
+    openPetChat();
+  });
+
+  // OS file drop from the hit window (#459 + chat, Windows/Linux only), routed
+  // by what the first usable path is: a DIRECTORY keeps the original #459
+  // behavior (open a plain terminal there, no agent); a FILE opens the pet
+  // chat window with every dropped file staged as an attachment ("聊聊这个文件"
+  // is one drag away). The accept ping goes back to the SENDING window (hit
   // renderer plays its own reaction so its isReacting gate stays consistent).
   // macOS never registers the renderer-side listeners (screen-saver-level
   // windows are invisible to macOS drag-destination search); this guard is the
-  // second layer so a stray IPC can't open terminals there either.
+  // second layer so a stray IPC can't open anything there either.
   on("pet-drop-paths", async (event, paths) => {
     try {
       if (isMacPlatform) {
@@ -150,26 +162,46 @@ function registerPetInteractionIpc(options = {}) {
       }
       if (isMiniMode() || isMiniTransitioning()) return;
       if (!Array.isArray(paths)) return;
-      const first = paths.find((p) => typeof p === "string" && p.length > 0);
-      if (!first) return;
-      let stats;
+      const candidates = paths.filter((p) => typeof p === "string" && p.length > 0);
+      if (!candidates.length) return;
+      let firstStats;
       try {
-        stats = await statPath(first);
+        firstStats = await statPath(candidates[0]);
       } catch (_) {
-        dropLog(`drop ignored: stat failed for ${first}`);
+        dropLog(`drop ignored: stat failed for ${candidates[0]}`);
         return;
       }
-      const dir = stats.isDirectory() ? first : path.dirname(first);
-      const result = await openTerminalAt(dir);
-      if (result && result.ok) {
-        dropLog(`drop opened terminal=${result.terminal} dir=${dir}`);
+      const sendAccepted = () => {
         const sender = event && event.sender;
         if (sender && typeof sender.send === "function" && !(typeof sender.isDestroyed === "function" && sender.isDestroyed())) {
           sender.send("pet-drop-accepted");
         }
-      } else {
-        dropLog(`drop terminal launch failed: ${(result && result.message) || "unknown"}`);
+      };
+      if (firstStats.isDirectory()) {
+        const dir = candidates[0];
+        const result = await openTerminalAt(dir);
+        if (result && result.ok) {
+          dropLog(`drop opened terminal=${result.terminal} dir=${dir}`);
+          sendAccepted();
+        } else {
+          dropLog(`drop terminal launch failed: ${(result && result.message) || "unknown"}`);
+        }
+        return;
       }
+      // Files: keep every dropped path that still exists (a multi-select drag
+      // is one conversation, not N), then hand them to the chat window.
+      const files = [candidates[0]];
+      for (const p of candidates.slice(1)) {
+        try {
+          const stats = await statPath(p);
+          if (!stats.isDirectory()) files.push(p);
+        } catch (_) {
+          dropLog(`drop skipped: stat failed for ${p}`);
+        }
+      }
+      openPetChatWithPaths(files);
+      dropLog(`drop opened chat with ${files.length} file(s)`);
+      sendAccepted();
     } catch (err) {
       dropLog(`drop error: ${(err && err.message) || err}`);
     }

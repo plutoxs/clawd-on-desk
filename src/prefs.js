@@ -211,6 +211,9 @@ const SCHEMA = {
     validate: (v) => Number.isInteger(v) && v >= 0 && v <= 60000,
   },
   lowPowerIdleMode: { type: "boolean", default: false },
+  // Hermes-relay: loopback WS server the Hermes gateway dials into so the pet
+  // doubles as a Hermes chat platform. Port override via CLAWD_HERMES_RELAY_PORT.
+  hermesRelayEnabled: { type: "boolean", default: true },
   mobilePreviewEnabled: { type: "boolean", default: false },
   // When true, prevent the OS from sleeping while any agent task is in
   // progress (working/thinking/etc.); allow sleep again once tasks finish.

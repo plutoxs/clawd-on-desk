@@ -105,7 +105,12 @@ const initUpdateBubble = require("./update-bubble");
 const { registerUpdateBubbleIpc } = initUpdateBubble;
 const initPetChat = require("./chat-window");
 const { registerPetChatIpc } = initPetChat;
+const { initHermesRelay } = require("./hermes-relay");
+const { createProactiveQueue } = require("./hermes-relay/proactive-queue");
 const initTerminalInject = require("./terminal-inject");
+const initTmuxSend = require("./tmux-send");
+const initMacKeystrokeSend = require("./macos-keystroke-send");
+const { readTranscriptTail } = require("./transcript-reader");
 const createSettingsAnimationOverridesMain = require("./settings-animation-overrides-main");
 const { registerSettingsAnimationOverridesIpc } = createSettingsAnimationOverridesMain;
 const createShortcutRuntime = require("./shortcut-runtime");
@@ -1335,6 +1340,8 @@ const _permCtx = {
   getTextScale: () => getTextScaleForPetWindows(),
   guardAlwaysOnTop,
   reapplyMacVisibility,
+  // Hermes message bubble primary action (late-bound: _petChat is built later).
+  openPetChat: () => { try { _petChat.openPetChat(); } catch {} },
   isAgentPermissionsEnabled: (agentId) =>
     _isAgentPermissionsEnabled({ agents: _settingsController.get("agents") }, agentId),
   // DANGER "auto-pilot": when true, showPermissionBubble auto-approves every
@@ -1366,6 +1373,11 @@ const _permCtx = {
   },
   onPermissionsChanged: () => {
     if (hardwareBuddyAdapter) hardwareBuddyAdapter.notifyPermissionsChanged();
+    // Push a fresh snapshot so dashboard approval cards appear/disappear the
+    // moment a permission is raised or resolved (any channel).
+    if (_state && typeof _state.emitSessionSnapshot === "function") {
+      try { _state.emitSessionSnapshot({ force: true }); } catch {}
+    }
   },
   onPermissionResolved: (permEntry, options = {}) => {
     if (!_state || typeof _state.clearPermissionNotification !== "function") return;
@@ -1456,6 +1468,9 @@ let sendDashboardI18n = () => {};
 // this via notifyUpdaterSilentExit; the actual implementation is wired
 // after the updater module is constructed below.
 let notifyUpdaterSilentExit = () => {};
+// Forward hook for the Hermes proactive backlog: DND exit flushes queued
+// messages as one summary bubble. Wired after _hermesRelay is constructed.
+let notifyHermesProactiveFlush = () => {};
 
 const _stateCtx = {
   get theme() { return getActiveTheme(); },
@@ -1476,7 +1491,11 @@ const _stateCtx = {
   set forceEyeResend(v) { setForceEyeResend(v); },
   get mouseStillSince() { return _tick ? _tick._mouseStillSince : Date.now(); },
   get pendingPermissions() { return pendingPermissions; },
+  getDashboardApprovals: () => {
+    try { return _perm.getDashboardApprovals(); } catch { return []; }
+  },
   notifyUpdaterSilentExit: () => notifyUpdaterSilentExit(),
+  notifyHermesProactiveFlush: () => notifyHermesProactiveFlush(),
   sendToRenderer,
   sendToHitWin,
   syncHitWin,
@@ -1872,6 +1891,35 @@ repositionSessionHud = _sessionHud.repositionSessionHud;
 syncSessionHudVisibility = _sessionHud.syncSessionHud;
 broadcastSessionHudSnapshot = _sessionHud.broadcastSessionSnapshot;
 
+// Hermes-relay: the loopback WS server the Hermes gateway dials into so the
+// pet becomes a Hermes chat platform (plan-pet-assistant-capabilities.md v3).
+const _hermesRelay = initHermesRelay({
+  userDataDir: app.getPath("userData"),
+  // Optional HMAC upgrade auth (docs/guides/hermes-companion-setup.md): when
+  // set, the gateway must present a valid bearer token or is closed 4401.
+  getSecrets: () => (process.env.CLAWD_HERMES_RELAY_SECRET ? [process.env.CLAWD_HERMES_RELAY_SECRET] : []),
+  onLog: (p) => { try { sessionLog(`hermes-relay ${JSON.stringify(p)}`); } catch {} },
+});
+if (_settingsController.get("hermesRelayEnabled") !== false) _hermesRelay.start();
+
+// Proactive messages (reminders / cron output while the chat window is
+// closed) → passive bubble beside the pet; during DND they queue and flush
+// as one summary bubble on DND exit (state.js disableDoNotDisturb hook).
+const _hermesProactiveQueue = createProactiveQueue();
+_hermesRelay.onProactive((msg) => {
+  if (doNotDisturb) {
+    _hermesProactiveQueue.push(msg);
+    return;
+  }
+  _perm.showHermesMessageBubble({ text: msg.text });
+});
+notifyHermesProactiveFlush = () => {
+  const summary = _hermesProactiveQueue.flush();
+  if (summary) {
+    _perm.showHermesMessageBubble({ text: summary.latestText, count: summary.count });
+  }
+};
+
 const _petChat = initPetChat({
   userDataDir: app.getPath("userData"),
   openExternal: (url) => shell.openExternal(url),
@@ -1882,6 +1930,16 @@ const _petChat = initPetChat({
   getPetWindowBounds,
   getNearestWorkArea,
   guardAlwaysOnTop,
+  hermesRelay: _hermesRelay,
+  // Drive the pet body animation from the chat turn lifecycle (strategies 2+3).
+  petChatAnim: {
+    begin: () => { try { _state.petChatAnimBegin(); } catch {} },
+    pulse: () => { try { _state.petChatAnimPulse(); } catch {} },
+    end: (opts) => { try { _state.petChatAnimEnd(opts); } catch {} },
+  },
+  // §8.4: a short reply arriving while the chat window is closed pops a speech
+  // bubble (reuses the Hermes message bubble — DND-aware, opens chat on click).
+  showChatReplyBubble: (text) => { try { _perm.showHermesMessageBubble({ text }); } catch {} },
 });
 sendSessionHudI18n = _sessionHud.sendI18n;
 getSessionHudReservedOffset = _sessionHud.getHudReservedOffset;
@@ -3397,6 +3455,10 @@ const settingsEffectRouter = createSettingsEffectRouter({
   sendDashboardI18n: () => sendDashboardI18n(),
   sendSessionHudI18n: () => sendSessionHudI18n(),
   sendPetChatI18n: () => _petChat.sendI18n(),
+  applyHermesRelayEnabled: () => {
+    if (_settingsController.get("hermesRelayEnabled")) _hermesRelay.start();
+    else _hermesRelay.stop();
+  },
   emitSessionSnapshot: (options) => _state.emitSessionSnapshot(options),
   cleanStaleSessions: () => _state.cleanStaleSessions(),
   syncPermissionShortcuts,
@@ -3642,9 +3704,12 @@ registerSettingsIpc({
 });
 
 // Terminal injection (M5): type a line into a tracked session's console by PID,
-// as if the user typed it there. Windows console hosts only; the module reports
-// no-console for VS Code/WSL/GUI targets so the dashboard can explain it.
+// as if the user typed it there. Windows console hosts get WriteConsoleInputW;
+// macOS/Linux sessions running inside tmux get `tmux send-keys`. Everything
+// else reports a status the dashboard can explain.
 const _terminalInject = initTerminalInject({ logError: (m) => console.warn("Clawd inject:", m) });
+const _tmuxSend = initTmuxSend({ logError: (m) => console.warn("Clawd tmux send:", m) });
+const _macKeystrokeSend = initMacKeystrokeSend({ logError: (m) => console.warn("Clawd keystroke:", m) });
 
 function sendToSession(sessionId, text) {
   if (typeof sessionId !== "string" || !sessionId) {
@@ -3654,15 +3719,40 @@ function sendToSession(sessionId, text) {
   if (!target) return Promise.resolve({ ok: false, status: "no-session" });
   if (target.host && target.host !== "local") return Promise.resolve({ ok: false, status: "remote" });
   if (target.headless) return Promise.resolve({ ok: false, status: "headless" });
-  // Try the agent process first (it holds the console), then the process chain,
-  // then the terminal app pid. The inject module walks candidates until one has
-  // an attachable console.
-  const primary = target.agentPid || target.sourcePid;
-  if (!primary) return Promise.resolve({ ok: false, status: "no-pid" });
   const pidChain = [];
   if (Array.isArray(target.pidChain)) pidChain.push(...target.pidChain);
   if (target.sourcePid) pidChain.push(target.sourcePid);
-  return _terminalInject.inject({ sourcePid: primary, pidChain, text });
+  if (process.platform === "win32") {
+    // Try the agent process first (it holds the console), then the process
+    // chain, then the terminal app pid. The inject module walks candidates
+    // until one has an attachable console.
+    const primary = target.agentPid || target.sourcePid;
+    if (!primary) return Promise.resolve({ ok: false, status: "no-pid" });
+    return _terminalInject.inject({ sourcePid: primary, pidChain, text });
+  }
+  // macOS/Linux: a session inside tmux gets clean send-keys; otherwise, on
+  // macOS, fall back to focusing the terminal and typing via System Events.
+  if (target.tmuxSocket) {
+    return _tmuxSend.send({ pidChain, tmuxSocket: target.tmuxSocket, text });
+  }
+  if (_macKeystrokeSend.isAvailable()) {
+    return _macKeystrokeSend.send({
+      text,
+      focus: () => focusDashboardSession(sessionId, { requestSource: "dashboard-send" }),
+    });
+  }
+  return _tmuxSend.send({ pidChain, tmuxSocket: target.tmuxSocket, text });
+}
+
+// Conversation detail for the dashboard: resolve the session's transcript
+// path in main (the renderer only ever names a sessionId — no path travels
+// over IPC) and read its tail.
+function getSessionTranscript(sessionId) {
+  if (typeof sessionId !== "string" || !sessionId) return { ok: false, status: "no-session" };
+  const target = _state.getSessionInjectionTarget(sessionId);
+  if (!target) return { ok: false, status: "no-session" };
+  if (!target.transcriptPath) return { ok: false, status: "no-transcript" };
+  return readTranscriptTail(target.transcriptPath);
 }
 
 registerSessionIpc({
@@ -3670,7 +3760,21 @@ registerSessionIpc({
   getSessionSnapshot: () => _state.buildSessionSnapshot(),
   getI18n: () => getDashboardI18nPayload(),
   sendToSession,
-  isInjectSupported: () => _terminalInject.isSupported(),
+  isInjectSupported: () => {
+    if (process.platform === "win32") {
+      return { supported: _terminalInject.isSupported(), requiresTmux: false, allowFocusFallback: false };
+    }
+    if (process.platform === "darwin") {
+      // Keystroke fallback covers any focusable terminal; tmux is a cleaner
+      // path for tmux sessions but not required.
+      return { supported: true, requiresTmux: false, allowFocusFallback: true };
+    }
+    // Linux: tmux send-keys only for now (no keystroke fallback this pass).
+    return { supported: _tmuxSend.isAvailable(), requiresTmux: true, allowFocusFallback: false };
+  },
+  getSessionTranscript,
+  decideApproval: (approvalId, decision) => _perm.decideDashboardApproval(approvalId, decision),
+  openExternal: (url) => shell.openExternal(url),
   focusSession: (sessionId, options) => focusDashboardSession(sessionId, options),
   hideSession: (sessionId) => hideDashboardSession(sessionId),
   ackSessionCompletion: (sessionId) => _state.ackSessionCompletion(sessionId),
@@ -3825,6 +3929,12 @@ function createWindow() {
         _sessionHud.revealFromPet();
       }
     },
+    // Double-click on the pet body toggles the chat: opens it, or closes it
+    // when already visible (so a second double-click dismisses the window).
+    openPetChat: () => { try { _petChat.togglePetChat(); } catch {} },
+    // Files dropped on the pet body open the chat with them attached (always
+    // open, never toggle-close — a drop is an intent to talk, not dismiss).
+    openPetChatWithPaths: (paths) => { try { _petChat.openPetChatWithPaths(paths); } catch {} },
     statPath: (p) => fs.promises.stat(p),
     openTerminalAt: (dir) => openTerminalAt(dir),
     dropLog: (message) => console.log(`Clawd: ${message}`),
@@ -4322,6 +4432,7 @@ if (!gotTheLock) {
     if (_lanWss) _lanWss.cleanup();
     _updateBubble.cleanup();
     _petChat.cleanup();
+    _hermesRelay.stop();
     _state.cleanup();
     _tick.cleanup();
     _mini.cleanup();

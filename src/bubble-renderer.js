@@ -81,6 +81,9 @@ const BUBBLE_STRINGS = {
     codexToolApproval: "Codex Tool Approval",
     kimiPermission: "Kimi Permission",
     checkKimiTerminal: "Approve or reject this request in the Kimi terminal.",
+    hermesMessage: "\ud83d\udc3e Hermes has a message",
+    hermesNewMessages: "You have {n} new messages",
+    openChat: "Open chat",
     gotIt: "Got it",
     planReview: "Plan Review",
     approve: "Approve",
@@ -117,6 +120,9 @@ const BUBBLE_STRINGS = {
     codexToolApproval: "Codex \u5DE5\u5177\u8C03\u7528\u5BA1\u6279",
     kimiPermission: "Kimi \u6743\u9650\u8BF7\u6C42",
     checkKimiTerminal: "\u8BF7\u5728 Kimi \u7EC8\u7AEF\u4E2D\u6279\u51C6\u6216\u62D2\u7EDD\u8BE5\u8BF7\u6C42\u3002",
+    hermesMessage: "\ud83d\udc3e Hermes \u6709\u8bdd\u8bf4",
+    hermesNewMessages: "\u4f60\u6709 {n} \u6761\u65b0\u6d88\u606f",
+    openChat: "\u53bb\u770b\u770b",
     gotIt: "\u77E5\u9053\u4E86",
     planReview: "\u8BA1\u5212\u5BA1\u6279",
     approve: "\u6279\u51C6",
@@ -153,6 +159,9 @@ const BUBBLE_STRINGS = {
     codexToolApproval: "Codex 工具呼叫審批",
     kimiPermission: "Kimi 權限請求",
     checkKimiTerminal: "請在 Kimi 終端機中允許或拒絕此請求。",
+    hermesMessage: "\ud83d\udc3e Hermes \u6709\u8a71\u8aaa",
+    hermesNewMessages: "\u4f60\u6709 {n} \u689d\u65b0\u8a0a\u606f",
+    openChat: "\u53bb\u770b\u770b",
     gotIt: "了解",
     planReview: "計畫審查",
     approve: "允許",
@@ -189,6 +198,9 @@ const BUBBLE_STRINGS = {
     codexToolApproval: "Codex \uB3C4\uAD6C \uD638\uCD9C \uC2B9\uC778",
     kimiPermission: "Kimi \uAD8C\uD55C \uC694\uCCAD",
     checkKimiTerminal: "Kimi \uD130\uBBF8\uB110\uC5D0\uC11C \uC774 \uC694\uCCAD\uC744 \uD5C8\uC6A9\uD558\uAC70\uB098 \uAC70\uBD80\uD558\uC138\uC694.",
+    hermesMessage: "\ud83d\udc3e Hermes\uc758 \uba54\uc2dc\uc9c0",
+    hermesNewMessages: "\uc0c8 \uba54\uc2dc\uc9c0 {n}\uac1c",
+    openChat: "\ucc44\ud305 \uc5f4\uae30",
     gotIt: "\uD655\uC778",
     planReview: "\uACC4\uD68D \uAC80\uD1A0",
     approve: "\uC2B9\uC778",
@@ -225,6 +237,9 @@ const BUBBLE_STRINGS = {
     codexToolApproval: "Codex ツール呼び出しの承認",
     kimiPermission: "Kimi 権限リクエスト",
     checkKimiTerminal: "Kimi ターミナルでこのリクエストを許可または拒否してください。",
+    hermesMessage: "\ud83d\udc3e Hermes \u304b\u3089\u306e\u30e1\u30c3\u30bb\u30fc\u30b8",
+    hermesNewMessages: "\u65b0\u7740\u30e1\u30c3\u30bb\u30fc\u30b8 {n} \u4ef6",
+    openChat: "\u30c1\u30e3\u30c3\u30c8\u3092\u958b\u304f",
     gotIt: "了解",
     planReview: "計画レビュー",
     approve: "承認",
@@ -806,6 +821,29 @@ function show(data) {
     btnAllow.textContent = bubbleText(data.lang, "gotIt");
     btnAllow.disabled = false;
     btnDeny.style.display = "none";
+    suggestionsContainer.innerHTML = "";
+    revealCard();
+    return;
+  }
+
+  // Hermes proactive message — cute courier bubble: primary opens the pet
+  // chat window, secondary dismisses. Multiple queued messages collapse into
+  // a count line (the full text lives in the chat history).
+  if (data.toolName === "HermesMessage") {
+    headerTitle.textContent = bubbleText(data.lang, "hermesMessage");
+    toolPillText.textContent = "HERMES";
+    toolPill.setAttribute("data-tool", "HermesMessage");
+    toolPill.style.display = "";
+    const count = (data.toolInput && data.toolInput.count) || 1;
+    const text = (data.toolInput && data.toolInput.text) || "";
+    commandBlock.textContent = count > 1
+      ? `${bubbleText(data.lang, "hermesNewMessages").replace("{n}", String(count))}\n${text}`
+      : text;
+    btnAllow.textContent = bubbleText(data.lang, "openChat");
+    btnAllow.disabled = false;
+    btnDeny.style.display = "";
+    btnDeny.textContent = bubbleText(data.lang, "gotIt");
+    btnDeny.disabled = false;
     suggestionsContainer.innerHTML = "";
     revealCard();
     return;

@@ -141,8 +141,9 @@ Mini 状态映射：
 
 ### Click Reactions
 
-- 双击 → 左/右戳反应
-- 4 连击 → 双手拍反应
+- 单击 → 显示 Session HUD（监听中的会话）
+- 双击 → 打开宠物聊天窗，同时播放左/右戳反应作为反馈（旧的 4 连击双手拍路径已随之移除；`double` 反应素材仍被文件拖放反馈使用）
+- Cmd-click（mac）/ Ctrl-click（其他平台）→ 打开 Sessions Dashboard
 - 拖拽 → 持续拖拽反应
 - 反应动画期间会暂时 detach 眼球追踪
 

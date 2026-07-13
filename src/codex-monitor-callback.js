@@ -29,6 +29,7 @@ function buildCodexMonitorUpdateOptions(extra, options = {}) {
     agentId: "codex",
     sessionTitle: input.sessionTitle,
   };
+  if (typeof input.transcriptPath === "string" && input.transcriptPath) out.transcriptPath = input.transcriptPath;
   if (Object.prototype.hasOwnProperty.call(input, "sourcePid")) out.sourcePid = input.sourcePid;
   if (Object.prototype.hasOwnProperty.call(input, "agentPid")) out.agentPid = input.agentPid;
   if (Object.prototype.hasOwnProperty.call(input, "pidChain")) out.pidChain = input.pidChain;

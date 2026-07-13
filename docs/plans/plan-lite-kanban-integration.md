@@ -1,6 +1,6 @@
 # Plan: 桌宠对话 + lite-kanban 联动（日常轻度聊天 / 工作区会话快捷回复 / 进度查看 / 主动发起聊天 / 拖拽文件触发对话）
 
-> Status: Draft v2（设计与可行性评估，未实现；v2 新增桌宠自身的日常轻度对话能力）
+> Status: Draft v2 — **A 线已被取代**：看板联动最终形态是把 lite-kanban MCP 挂到外部 agent runtime（Hermes）侧，Clawd 作为其桌面躯体，见 `plan-pet-assistant-capabilities.md`（含旧 A 线四功能的处置说明）。B 线（桌宠日常对话）仍有效且已实现（pet-chat MVP），在新计划中降级为无 Hermes 时的轻模式。
 > Date: 2026-07-09
 > Scope: 两条正交能力线——A) Clawd 作为 lite-kanban 的桌面伴生端（companion client）；B) Clawd 自身的轻量对话大脑（日常聊天，不依赖看板）。二者共用聊天输入 UI，互相注入上下文。lite-kanban 侧需要补的服务端契约见其仓库 `docs/architecture/clawd-companion.md`。
 

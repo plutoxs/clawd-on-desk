@@ -96,6 +96,7 @@ describe("CodexLogMonitor", () => {
     assert.strictEqual(events[0].extra.cwd, "/projects/foo");
     assert.strictEqual(events[0].extra.codexOriginator, "Codex Desktop");
     assert.strictEqual(events[0].extra.codexSource, "vscode");
+    assert.strictEqual(events[0].extra.transcriptPath, testFile);
   });
 
   it("uses stale Codex Desktop session_meta for later live events without replaying it", () => {

@@ -78,8 +78,10 @@ test("session IPC registers owned channels and disposes them", () => {
   const { ipcMain, runtime } = createHarness();
 
   assert.deepStrictEqual([...ipcMain.handlers.keys()].sort(), [
+    "dashboard:decide-approval",
     "dashboard:get-i18n",
     "dashboard:get-snapshot",
+    "dashboard:get-transcript",
     "dashboard:hide-session",
     "dashboard:inject-supported",
     "dashboard:send-to-session",
@@ -89,6 +91,7 @@ test("session IPC registers owned channels and disposes them", () => {
   ]);
   assert.deepStrictEqual([...ipcMain.listeners.keys()].sort(), [
     "dashboard:focus-session",
+    "dashboard:open-external",
     "session-hud:focus-session",
     "session-hud:open-dashboard",
     "session-hud:set-pinned",

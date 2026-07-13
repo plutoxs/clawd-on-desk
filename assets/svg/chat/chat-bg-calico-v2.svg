@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220" viewBox="0 0 220 220" fill="none">
+  <!-- Calico v2 · warm craft: seamless stitch weave + refined yarn loops + toe-bean paw + sparkle -->
+  <!-- L1 substrate: diagonal running-stitch dashes on a lattice, low contrast weave -->
+  <g stroke="#C68B54" stroke-width="1.1" stroke-linecap="round" opacity="0.06">
+    <path d="M18 40l7 7M62 40l7 7M106 40l7 7M150 40l7 7M194 40l7 7" />
+    <path d="M18 128l7 7M62 128l7 7M106 128l7 7M150 128l7 7M194 128l7 7" />
+    <path d="M40 84l7 7M84 84l7 7M128 84l7 7M172 84l7 7M-4 84l7 7" />
+    <path d="M40 172l7 7M84 172l7 7M128 172l7 7M172 172l7 7M-4 172l7 7" />
+  </g>
+  <!-- L2 yarn loops: single-stroke tidy spirals -->
+  <g stroke="#A86C3A" stroke-width="1.3" stroke-linecap="round" fill="none" opacity="0.10">
+    <path d="M44 48c22-16 44 4 34 24-7 14-28 12-31-3-2-13 12-22 25-16 15 7 20 28 6 42"/>
+    <path d="M150 150c20-14 40 5 30 23-7 12-25 10-28-4-2-11 11-19 22-14 13 6 18 25 5 37"/>
+  </g>
+  <!-- L3 toe-bean paw: soft rounded -->
+  <g fill="#B9773E" opacity="0.09" transform="translate(150 44)">
+    <ellipse cx="2" cy="6" rx="2.6" ry="3.2"/>
+    <ellipse cx="9" cy="2" rx="2.6" ry="3.2"/>
+    <ellipse cx="16" cy="6" rx="2.6" ry="3.2"/>
+    <ellipse cx="9" cy="15" rx="7" ry="6"/>
+  </g>
+  <!-- sparkle stitches -->
+  <g stroke="#C68B54" stroke-width="1.1" stroke-linecap="round" opacity="0.09">
+    <path d="M28 156v6M25 159h6"/>
+    <path d="M196 108v5M193.5 110.5h5"/>
+    <path d="M92 190v5M89.5 192.5h5"/>
+  </g>
+</svg>

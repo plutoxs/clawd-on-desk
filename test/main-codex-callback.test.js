@@ -25,6 +25,19 @@ describe("Codex monitor callback helpers", () => {
     );
   });
 
+  it("passes the rollout transcriptPath through to updateSession options", () => {
+    const out = buildCodexMonitorUpdateOptions({
+      cwd: "/repo",
+      transcriptPath: "/home/u/.codex/sessions/2026/07/11/rollout-x.jsonl",
+    }, { includeHeadless: true });
+    assert.strictEqual(out.transcriptPath, "/home/u/.codex/sessions/2026/07/11/rollout-x.jsonl");
+  });
+
+  it("omits transcriptPath when the monitor did not provide one", () => {
+    const out = buildCodexMonitorUpdateOptions({ cwd: "/repo" }, { includeHeadless: true });
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(out, "transcriptPath"), false);
+  });
+
   it("passes headless for normal monitor state updates", () => {
     assert.deepStrictEqual(buildCodexMonitorUpdateOptions({
       cwd: "/repo",

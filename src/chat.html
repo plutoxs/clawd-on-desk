@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: file:">
 <style>
 /* Pet-chat window. Structure class names are decoupled from skin: the renderer
    builds DOM with stable classes/ids; a skin only redefines the --w-* tokens
@@ -49,6 +49,21 @@
   --w-display: "Segoe UI", "PingFang SC", sans-serif;
 }
 
+/* window open/close transitions — a gentle pop-in / settle-out */
+body.appear .win { animation: chat-appear 170ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+body.vanish .win { animation: chat-vanish 150ms ease-in forwards; }
+@keyframes chat-appear {
+  from { opacity: 0; transform: translateY(9px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes chat-vanish {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(6px) scale(0.98); }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.appear .win, body.vanish .win { animation: none; }
+}
+
 * { margin: 0; padding: 0; box-sizing: border-box; }
 /* Kill classic scrollbar arrow buttons (the ▲▼ Windows renders on textareas and
    scroll areas in Electron); overlay-scrollbar platforms already omit them. */
@@ -65,8 +80,9 @@ body {
 .mono { font-family: "Cascadia Code", Consolas, ui-monospace, monospace; }
 
 .win {
+  position: relative;
   display: flex;
-  flex-direction: column;
+  flex-direction: row; /* agent rail | chat-main */
   width: 100%;
   height: 100%;
   background: var(--w-bg);
@@ -76,6 +92,128 @@ body {
   box-shadow: var(--w-shadow);
   overflow: hidden;
 }
+.chat-main {
+  position: relative; /* anchors the composer / lightbox / link sheet */
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── agent rail: Clawd plus web AI tabs (ChatGPT / Kimi / Gemini / 元宝),
+   Telegram folder-rail style — avatar chips, selected ring ── */
+.agent-rail {
+  flex: none;
+  width: 46px;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 0;
+  background: var(--w-railbg);
+  border-right: 1px solid var(--w-line);
+  -webkit-app-region: drag;
+}
+.win[data-view="chat"] .agent-rail { display: flex; }
+.agent-rail button {
+  -webkit-app-region: no-drag;
+  width: 32px; height: 32px; padding: 0;
+  border: none;
+  border-radius: calc(var(--w-rad-s) + 4px);
+  cursor: pointer;
+  display: grid; place-items: center;
+  font: inherit; font-size: 11px; font-weight: 800; letter-spacing: -0.02em;
+  color: #fff;
+  opacity: 0.72;
+  transition: opacity 0.15s ease, transform 0.15s var(--w-ease-out, ease);
+}
+.agent-rail button:hover { opacity: 1; transform: translateY(-1px); }
+.agent-rail button.sel {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--w-railbg), 0 0 0 4px var(--w-acc);
+}
+.agent-rail .ra-clawd {
+  background: linear-gradient(150deg, var(--w-acc-ink), var(--w-acc));
+  color: var(--w-acc-contrast);
+}
+.agent-rail .ra-clawd svg { width: 17px; height: 17px; }
+.agent-rail .ra-add {
+  background: transparent;
+  border: 1.5px dashed var(--w-line);
+  color: var(--w-mut);
+  font-size: 16px;
+  opacity: 1;
+}
+.agent-rail .ra-add:hover { color: var(--w-acc); border-color: var(--w-acc); }
+
+/* add-agent popup: 名称 + 网址, opened from the rail's "+" */
+.agentpop {
+  position: fixed;
+  z-index: 45;
+  display: none;
+  flex-direction: column;
+  gap: 7px;
+  width: 208px;
+  padding: 10px;
+  background: var(--w-card);
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-s);
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.4);
+}
+.agentpop.open { display: flex; animation: menu-pop 0.2s var(--w-ease-out, ease); }
+.agentpop input {
+  -webkit-user-select: text;
+  user-select: text;
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-s);
+  background: var(--w-well);
+  color: var(--w-ink);
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 9px;
+  outline: none;
+}
+.agentpop input:focus { border-color: var(--w-acc); }
+.agentpop button {
+  border: none;
+  border-radius: var(--w-rad-s);
+  background: var(--w-acc);
+  color: var(--w-acc-contrast);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+/* ── presence modes ── */
+/* idle fade: blurred + unhovered for a while → the window recedes */
+.win { transition: opacity 0.45s ease; }
+body.idle-fade .win { opacity: 0.55; }
+/* collapse-to-rail: only the agent rail remains (window itself is narrowed
+   by main, so the hidden area really stops intercepting clicks) */
+.win[data-collapsed="1"] .chat-main { display: none; }
+.win[data-collapsed="1"] .agent-rail { border-right: none; }
+/* ghost: click-through observer mode; titlebar/rail stay solid (exit points).
+   Drag regions swallow clicks/mousemove, so they turn no-drag while ghosted —
+   otherwise the 👻 button could start a window drag instead of a click. */
+body.ghost .win { opacity: 0.82; }
+body.ghost .titlebar { box-shadow: inset 0 -2px 0 var(--w-acc); }
+body.ghost .titlebar, body.ghost .agent-rail { -webkit-app-region: no-drag; }
+#btnGhost.on { color: var(--w-acc); background: var(--w-acc-dim); }
+
+/* web-agent hosting area: one persistent <webview> per provider */
+.agent-web {
+  display: none;
+  flex: 1;
+  min-height: 0;
+}
+.win:not([data-agent="clawd"]) .agent-web { display: flex; }
+.win:not([data-agent="clawd"]) .msgs,
+.win:not([data-agent="clawd"]) .composer,
+.win:not([data-agent="clawd"]) .connect { display: none !important; }
+.agent-web webview { flex: 1; width: 100%; display: none; }
+.agent-web webview.active { display: flex; }
 
 /* titlebar = drag region */
 .titlebar {
@@ -102,6 +240,20 @@ body {
 }
 .titlebar button:hover { background: var(--w-card); color: var(--w-ink); }
 .titlebar button svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+/* Telegram-style identity: avatar chip carries the paw, title is the pet name */
+.titlebar { padding-left: 9px; gap: 9px; }
+.titlebar .chat-ava {
+  -webkit-app-region: no-drag;
+  flex: none;
+  width: 30px; height: 30px;
+  border-radius: calc(var(--w-rad-s) + 4px);
+  display: grid; place-items: center;
+  color: var(--w-acc-contrast);
+  background: linear-gradient(150deg, var(--w-acc-ink), var(--w-acc));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+.titlebar .chat-ava svg { width: 17px; height: 17px; }
+.titlebar .title { letter-spacing: -0.01em; }
 
 /* connect (empty) state */
 .connect {
@@ -173,8 +325,203 @@ body {
 .msg { max-width: 86%; padding: 7px 12px; border-radius: var(--w-rad-b); white-space: pre-wrap; word-break: break-word; }
 .msg.user { align-self: flex-end; background: var(--w-acc-dim); color: var(--w-acc-ink); border-bottom-right-radius: var(--w-rad-s); }
 .msg.asst { align-self: flex-start; background: var(--w-card); border-bottom-left-radius: var(--w-rad-s); }
-.sysline { align-self: center; color: var(--w-mut); font-size: 11.5px; text-align: center; }
-.sysline.error { color: var(--w-err); }
+
+/* markdown inside assistant bubbles (chat-markdown.js .md-* structure) */
+.msg.md { white-space: normal; }
+.msg.md .md-p { margin: 4px 0; }
+.msg.md .md-h { font-weight: 700; margin: 8px 0 4px; }
+.msg.md .md-h1 { font-size: 15px; }
+.msg.md .md-h2 { font-size: 14px; }
+.msg.md .md-h3, .msg.md .md-h4 { font-size: 13px; }
+.msg.md .md-list { margin: 4px 0; padding-left: 18px; }
+.msg.md .md-list li { margin: 2px 0; }
+.msg.md .md-code {
+  padding: 0 4px; background: var(--w-well); border-radius: 3px;
+  font-family: "Cascadia Code", Consolas, ui-monospace, monospace; font-size: 0.92em;
+}
+.msg.md .md-quote {
+  margin: 6px 0; padding: 2px 10px;
+  border-left: 3px solid var(--w-acc); color: var(--w-mut);
+}
+.msg.md .md-hr { border-top: 1px solid var(--w-line); margin: 8px 0; }
+.msg.md .md-link { color: var(--w-acc-ink); text-decoration: underline; cursor: pointer; }
+.msg.md > :first-child { margin-top: 0; }
+.msg.md > :last-child { margin-bottom: 0; }
+
+/* Telegram-style code block: one tinted rounded container with an accent
+   spine; the header band carries the language name and a quiet icon-only
+   copy button (shared by assistant bubbles and tool-progress syslines). */
+.md-preblock {
+  margin: 6px 0;
+  border-radius: var(--w-rad-s);
+  border-left: 3px solid var(--w-acc);
+  background: var(--w-well);
+  overflow: hidden;
+  text-align: left;
+}
+.md-pre-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 5px 0 10px;
+  font-size: 11px;
+  line-height: 1;
+}
+.md-pre-lang {
+  color: var(--w-acc-ink); font-weight: 700;
+  font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+}
+.md-copy {
+  display: inline-grid; place-items: center;
+  width: 22px; height: 22px; padding: 0;
+  border: none; border-radius: 5px;
+  background: transparent;
+  color: var(--w-acc-ink); opacity: 0.7;
+  cursor: pointer;
+}
+.md-copy svg { width: 14px; height: 14px; }
+.md-copy:hover { opacity: 1; background: var(--w-acc-dim); }
+.md-copy.ok { color: var(--w-ok); opacity: 1; }
+.md-preblock .md-pre {
+  margin: 0; padding: 5px 10px 8px; overflow-x: auto;
+  background: transparent; color: var(--w-ink);
+  font-family: "Cascadia Code", Consolas, ui-monospace, monospace; font-size: 11.5px;
+  white-space: pre;
+}
+.md-preblock .md-pre::-webkit-scrollbar { height: 7px; }
+.md-preblock .md-pre::-webkit-scrollbar-thumb { background: var(--w-line); border-radius: 4px; }
+
+/* ── generative UI blocks: ```ui fenced specs render as Chart / Actions /
+   Stack (chat-ui-blocks.js). Skin-tokened; the first chart series wears the
+   accent, so every skin's charts match its palette. ── */
+.uib-stack { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
+.uib-chart {
+  margin: 6px 0;
+  padding: 9px 10px 7px;
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-s);
+  background: var(--w-well);
+}
+.uib-chart .uib-title { font-size: 12px; font-weight: 700; margin-bottom: 5px; font-family: var(--w-display); }
+.uib-chart svg { display: block; width: 100%; height: auto; }
+.uib-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px; }
+.uib-legend .lg { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--w-mut); }
+.uib-legend .sw { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.uib-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.uib-actions button {
+  border: 1px solid var(--w-acc);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--w-acc-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 13px;
+  cursor: pointer;
+}
+.uib-actions button:hover { background: var(--w-acc-dim); }
+.uib-actions button.sent { opacity: 0.55; }
+/* todo checklist card — tap a row to tick it (local state; the conversation
+   holds the source list) */
+.uib-todo {
+  margin: 6px 0;
+  padding: 9px 11px;
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-s);
+  background: var(--w-well);
+}
+.uib-todo .uib-title { font-size: 12px; font-weight: 700; margin-bottom: 4px; font-family: var(--w-display); }
+.uib-todo ul { list-style: none; margin: 0; padding: 0; }
+.uib-todo li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 0;
+  cursor: pointer;
+  font-size: 12.5px;
+}
+.uib-todo .tick {
+  flex: none;
+  width: 15px; height: 15px;
+  margin-top: 2px;
+  padding: 0;
+  border: 1.5px solid var(--w-mut);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--w-acc-contrast);
+  font-size: 10px; line-height: 1;
+  cursor: pointer;
+  display: grid; place-items: center;
+}
+.uib-todo li.done .tick { background: var(--w-ok); border-color: var(--w-ok); }
+.uib-todo li.done .tick::after { content: "✓"; }
+.uib-todo li.done .tx { color: var(--w-mut); text-decoration: line-through; }
+
+/* reminder card — the ⏰ ask; the button arms/cancels a real reminder */
+.uib-reminder {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 6px 0;
+  padding: 8px 11px;
+  border: 1px solid var(--w-line);
+  border-left: 3px solid var(--w-acc);
+  border-radius: var(--w-rad-s);
+  background: var(--w-well);
+}
+.uib-reminder .ri { flex: none; width: 22px; height: 22px; color: var(--w-acc); display: grid; place-items: center; }
+.uib-reminder .ri svg { width: 18px; height: 18px; }
+.uib-reminder .rb { flex: 1; min-width: 0; }
+.uib-reminder .rl { font-size: 12.5px; font-weight: 700; }
+.uib-reminder .rt { font-size: 11px; color: var(--w-mut); margin-top: 1px; }
+.uib-reminder button {
+  flex: none;
+  border: 1px solid var(--w-acc);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--w-acc-ink);
+  font: inherit; font-size: 12px; font-weight: 600;
+  padding: 4px 13px;
+  cursor: pointer;
+}
+.uib-reminder button:hover { background: var(--w-acc-dim); }
+.uib-reminder button:disabled { opacity: 0.5; cursor: default; }
+.uib-reminder.armed { border-left-color: var(--w-ok); }
+.uib-reminder.armed .ri { color: var(--w-ok); }
+.uib-reminder.armed button { border-color: var(--w-line); color: var(--w-mut); }
+
+.uib-pending, .uib-error {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--w-line);
+  border-radius: var(--w-rad-s);
+  color: var(--w-mut);
+  font-size: 12px;
+}
+.uib-pending { animation: pulse 1.3s infinite; }
+@media (prefers-reduced-motion: reduce) { .uib-pending { animation: none; } }
+
+/* message context menu (拷贝文本 / 引用回复) — in-DOM like the model popup */
+.msgmenu {
+  display: none;
+  position: fixed;
+  min-width: 130px;
+  background: var(--w-card);
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-s);
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+  z-index: 40;
+}
+.msgmenu.open { display: block; }
+.msgmenu button {
+  display: block; width: 100%;
+  border: none; background: transparent;
+  color: var(--w-ink); font: inherit; font-size: 12px;
+  text-align: left; padding: 7px 12px; cursor: pointer;
+}
+.msgmenu button:hover { background: var(--w-acc-dim); }
+/* System entries (notices / tool progress / local status) are ordinary
+   assistant bubbles; errors just tint the text. */
+.msg.asst.error { color: var(--w-err); }
 
 details.think { align-self: flex-start; max-width: 88%; }
 details.think summary {
@@ -283,30 +630,586 @@ li[data-status="error"] .paw { color: var(--w-err); }
 .appr.resolved button { pointer-events: none; }
 .appr .outcome { font-size: 11.5px; color: var(--w-ok); margin-top: 7px; }
 
+/* Hermes-relay dangerous-command approval card */
+.appr.relay { border-left-color: var(--w-err); }
+.appr .cmd {
+  margin-top: 6px;
+  padding: 7px 9px;
+  border-radius: var(--w-rad-s);
+  background: var(--w-well);
+  color: var(--w-ink);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 90px;
+  overflow-y: auto;
+}
+.appr .why { font-size: 11.5px; color: var(--w-mut); margin-top: 4px; }
+.appr details.more { margin-top: 7px; }
+.appr details.more summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 11px;
+  color: var(--w-mut);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.appr details.more summary::-webkit-details-marker { display: none; }
+.appr details.more summary:hover { color: var(--w-ink); }
+.appr details.more .btns { margin-top: 6px; }
+.appr button.always { border-color: var(--w-err); color: var(--w-err); }
+.appr.resolved details.more { display: none; }
+
+/* drop-to-chat hover cue */
+.win.dropping { border-color: var(--w-acc); box-shadow: var(--w-shadow), 0 0 0 2px var(--w-acc-dim) inset; }
+
+/* brain badge: in Hermes mode the model button is a badge, not a picker */
+.win[data-brain="hermes"] .modelbtn { cursor: default; }
+.win[data-brain="hermes"] .modelbtn:hover { border-color: var(--w-line); }
+.win[data-brain="hermes"] .modelbtn .caret { display: none; }
+.win[data-brain="hermes"] #btnDisconnect { display: none; }
+
 /* input row */
 .inputrow {
   display: none;
+  position: relative; /* anchors the slash-command menu */
   gap: 8px;
   padding: 6px 12px 4px;
   align-items: flex-end;
   flex: none;
 }
 .win[data-view="chat"] .inputrow { display: flex; }
+
+/* Slash-command menu — Hermes gateway commands surfaced on "/" (modelpop's
+   in-DOM popup pattern: skinnable, no OS popup z-order fights). */
+.slashpop {
+  display: none;
+  position: absolute;
+  left: 12px;
+  right: 50px;
+  bottom: calc(100% + 4px);
+  max-height: 284px;
+  overflow-y: auto;
+  background: var(--w-card);
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-s);
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.4);
+  z-index: 20;
+}
+.slashpop.open { display: block; }
+.slashpop::-webkit-scrollbar { width: 7px; }
+.slashpop::-webkit-scrollbar-thumb { background: var(--w-line); border-radius: 4px; }
+.slashpop::-webkit-scrollbar-track { background: transparent; }
+/* Telegram-style rows: icon chip + two lines (command · args / description) */
+.slashpop button {
+  display: flex; width: 100%; align-items: center; gap: 9px;
+  border: none; background: transparent;
+  color: var(--w-ink); font: inherit;
+  text-align: left; padding: 6px 10px; cursor: pointer;
+  overflow: hidden;
+}
+.slashpop button:hover, .slashpop button.sel { background: var(--w-acc-dim); }
+.slashpop .ci {
+  flex: none; width: 26px; height: 26px;
+  display: grid; place-items: center;
+  border-radius: 99px;
+  background: var(--w-acc-dim);
+  color: var(--w-acc);
+}
+.slashpop .ci svg { width: 15px; height: 15px; }
+.slashpop .cb { min-width: 0; flex: 1; }
+.slashpop .cr { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; overflow: hidden; }
+.slashpop .cn { color: var(--w-ink); font-weight: 700; font-size: 12.5px; }
+.slashpop .ca { color: var(--w-mut); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.slashpop .cd {
+  color: var(--w-mut); font-size: 11px; margin-top: 1px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 #input {
   -webkit-user-select: text;
   user-select: text;
   flex: 1;
   resize: none;
   border: 1px solid var(--w-line);
-  border-radius: var(--w-rad-b);
+  border-radius: 16px;
   background: var(--w-card);
   color: var(--w-ink);
   font: inherit;
   font-size: 13px;
-  padding: 7px 10px;
-  max-height: 92px;
+  padding: 7px 12px;
+  /* Height is driven by autoGrow(): the composer expands to show every line
+     (Telegram-style, no scrollbar) and only caps near half the window. */
   outline: none;
+  overflow-y: hidden;
 }
+#input.capped { overflow-y: auto; }
+
+/* composer cluster — floats OVER the message canvas as a frosted-glass bar:
+   translucent composer tint + backdrop blur, so messages scroll past under
+   glass. .msgs gets a matching bottom inset from the renderer (ResizeObserver)
+   so the last message is never hidden. */
+.composer {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  z-index: 15;
+  display: none;
+  flex-direction: column;
+  background: color-mix(in oklab, var(--w-composer-bg, var(--w-railbg)) 58%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  backdrop-filter: blur(16px) saturate(1.15);
+  border-top: 1px solid color-mix(in oklab, var(--w-line) 55%, transparent);
+}
+.win[data-view="chat"] .composer { display: flex; }
+.composer .inputrow, .composer .statusbar { background: transparent; }
+.composer .statusbar { border-top-color: color-mix(in oklab, var(--w-line) 45%, transparent); }
+
+/* quote-reply bar — the quoted message pinned above the composer
+   (Telegram anatomy: accent spine · "回复 <名字>" · one-line excerpt · ×) */
+#quoteBar {
+  display: none;
+  align-items: center;
+  gap: 9px;
+  margin: 4px 12px 0;
+  padding: 5px 6px 5px 10px;
+  border-left: 3px solid var(--w-acc);
+  border-radius: var(--w-rad-s);
+  background: var(--w-card);
+  flex: none;
+  overflow: hidden;
+}
+.win[data-view="chat"] #quoteBar.on {
+  display: flex;
+  animation: menu-pop 0.2s var(--w-ease-out, ease);
+}
+#quoteBar .quote-thumb {
+  flex: none;
+  width: 34px; height: 34px;
+  object-fit: cover;
+  border-radius: 5px;
+}
+#quoteBar .quote-body { flex: 1; min-width: 0; }
+#quoteBar .quote-from {
+  color: var(--w-acc-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+#quoteBar .quote-excerpt {
+  color: var(--w-mut);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#quoteBar .quote-close {
+  flex: none;
+  width: 24px; height: 24px; padding: 0;
+  border: none; border-radius: 99px;
+  background: transparent;
+  color: var(--w-mut);
+  font-size: 15px; line-height: 1;
+  cursor: pointer;
+  display: grid; place-items: center;
+}
+#quoteBar .quote-close:hover { color: var(--w-ink); background: var(--w-acc-dim); }
+
+/* staged attachments strip — thumbnails waiting above the composer */
+#attachStrip {
+  display: none;
+  gap: 6px;
+  padding: 4px 12px 0;
+  flex-wrap: wrap;
+  flex: none;
+}
+.win[data-view="chat"] #attachStrip.on { display: flex; }
+.att-chip {
+  position: relative;
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-s);
+  background: var(--w-card);
+  overflow: hidden;
+}
+.att-chip img { display: block; width: 52px; height: 52px; object-fit: cover; }
+.att-chip .att-name {
+  display: block; max-width: 140px;
+  padding: 7px 24px 7px 9px;
+  font-size: 11px; color: var(--w-ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.att-rm {
+  position: absolute; top: 2px; right: 2px;
+  width: 15px; height: 15px; padding: 0;
+  border: none; border-radius: 99px;
+  background: rgba(0, 0, 0, 0.55); color: #fff;
+  font-size: 11px; line-height: 1;
+  cursor: pointer;
+  display: grid; place-items: center;
+}
+
+/* media inside user bubbles */
+.msg .msg-img {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  border-radius: var(--w-rad-s);
+  margin: 2px 0;
+  cursor: zoom-in;
+}
+.att-chip img, #quoteBar .quote-thumb { cursor: zoom-in; }
+
+/* image lightbox — frosted-glass overlay inside the chat panel; the image
+   scales to fit with a soft zoom-in, backdrop blurs the conversation */
+.lightbox {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: color-mix(in oklab, var(--w-bg) 52%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+  cursor: zoom-out;
+}
+.lightbox.on { display: flex; animation: lightbox-in 0.18s ease; }
+.lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--w-rad-s);
+  box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.55);
+  animation: lightbox-img-in 0.22s var(--w-ease-out, ease);
+}
+.lightbox .lb-close {
+  position: absolute;
+  top: 12px; right: 12px;
+  width: 28px; height: 28px; padding: 0;
+  border: none; border-radius: 99px;
+  background: rgba(0, 0, 0, 0.4);
+  color: #fff;
+  font-size: 15px; line-height: 1;
+  cursor: pointer;
+  display: grid; place-items: center;
+}
+.lightbox .lb-close:hover { background: rgba(0, 0, 0, 0.6); }
+@keyframes lightbox-in { from { opacity: 0; } }
+@keyframes lightbox-img-in { from { transform: scale(0.92); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .lightbox.on, .lightbox img { animation: none; }
+}
+/* ── in-window link preview: Telegram-style bottom sheet. The <webview>
+   guest lives in .lv-body; "collapse" slides the whole sheet offscreen with a
+   transform (display:none would kill the guest) and leaves a pill above the
+   composer; "expand" slides it back with the page still alive. ── */
+.linkview {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 80%;
+  display: flex;
+  flex-direction: column;
+  z-index: 50; /* over the composer (15) and menus (40), under the lightbox (60) */
+  background: var(--w-bg);
+  border-top: var(--w-bw) solid var(--w-frame);
+  border-radius: var(--w-rad-b) var(--w-rad-b) 0 0;
+  box-shadow: 0 -12px 32px -12px rgba(0, 0, 0, 0.45);
+  transform: translateY(calc(100% + 24px));
+  transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.linkview.on { transform: none; }
+@media (prefers-reduced-motion: reduce) { .linkview { transition: none; } }
+.lv-head { display: flex; align-items: center; gap: 2px; padding: 6px 8px; flex: none; }
+.lv-head .lv-meta { flex: 1; min-width: 0; padding: 0 5px; }
+.lv-head .lv-title {
+  font-size: 12.5px; font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lv-head .lv-host {
+  font-size: 10.5px; color: var(--w-mut);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lv-head button {
+  flex: none;
+  border: none; background: transparent;
+  color: var(--w-mut);
+  width: 26px; height: 26px; padding: 0;
+  border-radius: var(--w-rad-s);
+  cursor: pointer;
+  display: grid; place-items: center;
+}
+.lv-head button:hover { background: var(--w-card); color: var(--w-ink); }
+.lv-head button:disabled { opacity: 0.35; cursor: default; background: transparent; color: var(--w-mut); }
+.lv-head button svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+/* thin indeterminate loading bar between the head and the page */
+.lv-progress { height: 2px; flex: none; position: relative; overflow: hidden; }
+.linkview.loading .lv-progress::after {
+  content: "";
+  position: absolute; top: 0; bottom: 0; left: -40%;
+  width: 40%;
+  background: var(--w-acc);
+  animation: lv-slide 1.1s linear infinite;
+}
+@keyframes lv-slide { to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .linkview.loading .lv-progress::after { animation: none; left: 0; width: 100%; } }
+/* Websites are overwhelmingly light; a white well avoids a dark flash while
+   the guest paints, on every skin. */
+.lv-body { flex: 1; background: #fff; border-radius: 0 0 var(--w-rad) var(--w-rad); overflow: hidden; }
+.lv-body webview { width: 100%; height: 100%; }
+
+/* collapsed pill above the composer (Telegram's minimized in-app browser bar);
+   anatomy mirrors #quoteBar so the two strips read as one family */
+#linkPill {
+  display: none;
+  align-items: center;
+  gap: 9px;
+  margin: 4px 12px 0;
+  padding: 5px 6px 5px 10px;
+  border-left: 3px solid var(--w-acc);
+  border-radius: var(--w-rad-s);
+  background: var(--w-card);
+  flex: none;
+  overflow: hidden;
+  cursor: pointer;
+}
+.win[data-view="chat"] #linkPill.on { display: flex; animation: menu-pop 0.2s var(--w-ease-out, ease); }
+#linkPill .lp-ico { flex: none; width: 24px; height: 24px; display: grid; place-items: center; color: var(--w-acc); }
+#linkPill .lp-ico svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#linkPill .lp-body { flex: 1; min-width: 0; }
+#linkPill .lp-title {
+  color: var(--w-ink); font-size: 12px; font-weight: 700; line-height: 1.3;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#linkPill .lp-host {
+  color: var(--w-mut); font-size: 11px; line-height: 1.3;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#linkPill .lp-close {
+  flex: none;
+  width: 24px; height: 24px; padding: 0;
+  border: none; border-radius: 99px;
+  background: transparent;
+  color: var(--w-mut);
+  font-size: 15px; line-height: 1;
+  cursor: pointer;
+  display: grid; place-items: center;
+}
+#linkPill .lp-close:hover { color: var(--w-ink); background: var(--w-acc-dim); }
+
+/* ── work-with-apps (Codex-style): pinned app chip above the composer.
+   Same strip family as #quoteBar/#linkPill; while pinned, every send
+   re-captures that window and attaches the fresh screenshot. ── */
+#appPill {
+  display: none;
+  align-items: center;
+  gap: 9px;
+  margin: 4px 12px 0;
+  padding: 5px 6px 5px 10px;
+  border-left: 3px solid var(--w-acc);
+  border-radius: var(--w-rad-s);
+  background: var(--w-card);
+  flex: none;
+  overflow: hidden;
+}
+.win[data-view="chat"] #appPill.on { display: flex; animation: menu-pop 0.2s var(--w-ease-out, ease); }
+#appPill .ap-ico { flex: none; width: 24px; height: 24px; display: grid; place-items: center; color: var(--w-acc); }
+#appPill .ap-ico svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#appPill .ap-ico img { width: 18px; height: 18px; }
+#appPill .ap-body { flex: 1; min-width: 0; }
+#appPill .ap-title {
+  color: var(--w-ink); font-size: 12px; font-weight: 700; line-height: 1.3;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#appPill .ap-hint {
+  color: var(--w-mut); font-size: 11px; line-height: 1.3;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#appPill .ap-close {
+  flex: none;
+  width: 24px; height: 24px; padding: 0;
+  border: none; border-radius: 99px;
+  background: transparent;
+  color: var(--w-mut);
+  font-size: 15px; line-height: 1;
+  cursor: pointer;
+  display: grid; place-items: center;
+}
+#appPill .ap-close:hover { color: var(--w-ink); background: var(--w-acc-dim); }
+
+/* window picker — thumbnail grid of other apps' windows, opened from the
+   attach menu; anchored above the paperclip like .attachpop */
+.winpick {
+  display: none;
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  width: 302px;
+  max-height: 330px;
+  overflow-y: auto;
+  background: var(--w-card);
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-s);
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.4);
+  z-index: 25;
+  padding: 8px;
+}
+.winpick.open { display: block; animation: menu-pop 0.22s var(--w-ease-out, ease); transform-origin: bottom left; }
+.winpick::-webkit-scrollbar { width: 7px; }
+.winpick::-webkit-scrollbar-thumb { background: var(--w-line); border-radius: 4px; }
+.winpick::-webkit-scrollbar-track { background: transparent; }
+.winpick .wp-h {
+  padding: 2px 4px 7px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--w-mut);
+  font-weight: 600;
+}
+.winpick .wp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.winpick .wp-item {
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-s);
+  background: var(--w-well);
+  padding: 0;
+  cursor: pointer;
+  overflow: hidden;
+  font: inherit;
+  color: var(--w-ink);
+  text-align: left;
+}
+.winpick .wp-item:hover { border-color: var(--w-acc); }
+.winpick .wp-thumb {
+  display: block;
+  width: 100%;
+  height: 78px;
+  object-fit: cover;
+  object-position: top left;
+  background: rgba(0, 0, 0, 0.25);
+}
+.winpick .wp-name { display: flex; align-items: center; gap: 5px; padding: 4px 6px; font-size: 11px; }
+.winpick .wp-name img { width: 13px; height: 13px; flex: none; }
+.winpick .wp-name span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.winpick .wp-note { color: var(--w-mut); font-size: 11.5px; padding: 4px; }
+
+.msg .msg-file {
+  font-size: 11.5px;
+  font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+  background: var(--w-well);
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-s);
+  padding: 4px 8px;
+  margin: 2px 0;
+}
+.msg .msg-cap { margin-top: 2px; }
+
+/* Telegram-style in-bubble timestamp: floats after the last text line; on
+   media bubbles it becomes a translucent capsule overlaying the corner. */
+.msg .msg-time {
+  float: right;
+  margin: 9px -4px -3px 8px;
+  font-size: 10px;
+  line-height: 1;
+  opacity: 0.62;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.msg.user .msg-time { color: var(--w-msg-user-ink, var(--w-acc-ink)); }
+.msg.asst .msg-time { color: var(--w-mut); }
+
+/* delivery receipt — ✓ sent, ✓✓ once the other side demonstrably has it;
+   the flip gets a tiny pop so the second check feels like it "lands" */
+.msg-time .ticks { display: inline-block; }
+.msg-time .ticks.dd { animation: tick-land 0.3s cubic-bezier(0.2, 0.7, 0.3, 1.4); }
+@keyframes tick-land {
+  from { transform: scale(0.6); }
+  to { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .msg-time .ticks.dd { animation: none; } }
+/* Overlay capsule ONLY on media-only bubbles (image is the bottommost
+   content). With a caption present the chip lives inside .msg-cap and flows
+   after the text like any text bubble — never covering the message. */
+.msg.has-media:not(:has(.msg-cap)) .msg-time {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+  float: none;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  opacity: 1;
+}
+
+/* menu micro-motion: blur-pop container + staggered item slide-in;
+   hover nudges the row and tilts the icon */
+@keyframes menu-pop {
+  from { opacity: 0; transform: translateY(7px) scale(0.95); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes menu-item-in {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: none; }
+}
+.attachpop.open, .slashpop.open {
+  animation: menu-pop 0.22s var(--w-ease-out, ease);
+  transform-origin: bottom left;
+}
+.msgmenu.open { animation: menu-pop 0.2s var(--w-ease-out, ease); transform-origin: top left; }
+.attachpop.open button, .msgmenu.open button {
+  animation: menu-item-in 0.26s var(--w-ease-out, ease) backwards;
+}
+.attachpop.open button:nth-child(2), .msgmenu.open button:nth-child(2) { animation-delay: 45ms; }
+.attachpop.open button:nth-child(3), .msgmenu.open button:nth-child(3) { animation-delay: 90ms; }
+.attachpop button, .msgmenu button {
+  transition: background-color 0.15s ease, transform 0.15s var(--w-ease-out, ease);
+}
+.attachpop button:hover, .msgmenu button:hover { transform: translateX(2px); }
+.attachpop button svg { transition: transform 0.18s var(--w-ease-out, ease); }
+.attachpop button:hover svg { transform: scale(1.12) rotate(-4deg); }
+@media (prefers-reduced-motion: reduce) {
+  .attachpop.open, .slashpop.open, .msgmenu.open,
+  .attachpop.open button, .msgmenu.open button { animation: none; }
+  .attachpop button, .msgmenu button, .attachpop button svg { transition: none; }
+}
+
+/* attach (paperclip) button + its popup menu — Telegram's composer affordance */
+.attachwrap { position: relative; flex: none; }
+#attach {
+  border: none;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--w-mut);
+  width: 30px; height: 30px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+#attach:hover { color: var(--w-acc); background: var(--w-acc-dim); }
+#attach svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.attachpop {
+  display: none;
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  min-width: 150px;
+  background: var(--w-card);
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-rad-s);
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+  z-index: 25;
+  padding: 4px 0;
+}
+.attachpop.open { display: block; }
+.attachpop button {
+  display: flex; width: 100%; align-items: center; gap: 9px;
+  border: none; background: transparent;
+  color: var(--w-ink); font: inherit; font-size: 12.5px;
+  text-align: left; padding: 7px 12px; cursor: pointer;
+  white-space: nowrap;
+}
+.attachpop button:hover { background: var(--w-acc-dim); }
+.attachpop button svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 #input:focus { border-color: var(--w-acc); }
 #input::placeholder { color: var(--w-mut); }
 #input::-webkit-scrollbar { width: 7px; }
@@ -343,6 +1246,60 @@ li[data-status="error"] .paw { color: var(--w-err); }
 .win[data-view="chat"] .statusbar { display: flex; }
 .statusbar .sdot { width: 7px; height: 7px; border-radius: 99px; background: var(--w-ok); flex: none; }
 .statusbar .sdot.busy { background: var(--w-run); animation: pulse 1.3s infinite; }
+
+/* typing indicator — three bouncing paw-dots right after the pet's name while
+   it is composing (Telegram puts the activity status by the identity, not the
+   footer). The title stops flexing; .tb-grow takes up the slack so the
+   clear/close buttons stay pinned right. */
+.typing { display: none; align-items: center; gap: 3px; }
+.titlebar .title { flex: none; }
+.titlebar .typing { flex: none; }
+.titlebar .tb-grow { flex: 1; }
+.typing.on { display: inline-flex; }
+.typing span {
+  width: 5px; height: 5px; border-radius: 99px;
+  background: var(--w-acc);
+  animation: typing-bounce 1.2s infinite ease-in-out;
+}
+.typing span:nth-child(2) { animation-delay: 0.15s; }
+.typing span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing-bounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .typing span { animation: none; opacity: 0.7; } }
+
+/* streaming reveal — freshly streamed words/chars settle in on a soft blur
+   (chat-renderer.js wraps the appended tail in .sw spans with staggered
+   delays; the spans live only until the next repaint) */
+.msg.asst .sw {
+  display: inline-block;
+  animation: sw-in 0.38s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes sw-in {
+  from { opacity: 0; filter: blur(4px); transform: translateY(3px); }
+  to { opacity: 1; filter: none; transform: none; }
+}
+
+/* streaming caret — a paw softly padding in place at the text tail while the
+   reply is still coming (replaces the gateway's terminal-style ▉ cursor) */
+.scaret {
+  display: inline-block;
+  width: 12px; height: 12px;
+  margin-left: 4px;
+  vertical-align: -1px;
+  color: var(--w-acc);
+  animation: scaret-pad 1.1s ease-in-out infinite;
+}
+.scaret svg { display: block; width: 100%; height: 100%; }
+@keyframes scaret-pad {
+  0%, 100% { transform: scale(0.78) rotate(-10deg); opacity: 0.45; }
+  50% { transform: scale(1.06) rotate(10deg); opacity: 0.95; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .msg.asst .sw { animation: none; }
+  .scaret { animation: none; opacity: 0.6; }
+}
 
 /* Custom model dropdown — a native <select> popup can't be themed and, on this
    transparent always-on-top window, its separate OS popup fights the z-order.
@@ -400,12 +1357,39 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, [tabindex]:fo
   outline: 2px solid var(--w-acc);
   outline-offset: 1px;
 }
+
+/* Resize grips — the frameless transparent window has no native resize
+   border, so invisible grips sit in the body's 8px transparent gutter
+   (plus 1px overlap onto the panel border for an easier grab) and drive
+   window resizing through IPC. */
+.rz { position: fixed; z-index: 30; -webkit-app-region: no-drag; }
+.rz[data-edge="n"] { top: 0; left: 14px; right: 14px; height: 9px; cursor: ns-resize; }
+.rz[data-edge="s"] { bottom: 0; left: 14px; right: 14px; height: 9px; cursor: ns-resize; }
+.rz[data-edge="e"] { right: 0; top: 14px; bottom: 14px; width: 9px; cursor: ew-resize; }
+.rz[data-edge="w"] { left: 0; top: 14px; bottom: 14px; width: 9px; cursor: ew-resize; }
+.rz[data-edge="ne"] { top: 0; right: 0; width: 14px; height: 14px; cursor: nesw-resize; }
+.rz[data-edge="nw"] { top: 0; left: 0; width: 14px; height: 14px; cursor: nwse-resize; }
+.rz[data-edge="se"] { bottom: 0; right: 0; width: 14px; height: 14px; cursor: nwse-resize; }
+.rz[data-edge="sw"] { bottom: 0; left: 0; width: 14px; height: 14px; cursor: nesw-resize; }
 </style>
+<link rel="stylesheet" href="chat-theme-tokens.css">
 </head>
 <body>
-  <div class="win" id="win" data-skin="clawd" data-view="connect">
+  <div class="win" id="win" data-skin="clawd" data-view="connect" data-agent="clawd">
+    <div class="agent-rail" id="agentRail"></div>
+    <div class="agentpop" id="agentPop">
+      <input id="agentPopName" spellcheck="false" autocomplete="off">
+      <input id="agentPopUrl" spellcheck="false" autocomplete="off">
+      <button id="agentPopAdd" type="button"></button>
+    </div>
+    <div class="chat-main">
     <div class="titlebar">
+      <span class="chat-ava" aria-hidden="true"><svg viewBox="0 0 20 20" fill="currentColor"><circle cx="5.5" cy="6" r="2.1"/><circle cx="10" cy="4.6" r="2.1"/><circle cx="14.5" cy="6" r="2.1"/><ellipse cx="10" cy="12.6" rx="4.7" ry="3.9"/></svg></span>
       <span class="title" id="title">🐾</span>
+      <span class="typing" id="typing"><span></span><span></span><span></span></span>
+      <span class="tb-grow" aria-hidden="true"></span>
+      <button id="btnGhost" title="ghost"><svg viewBox="0 0 24 24"><path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 3 2.5-3 2.5 3 2.5-3 3 3V10a8 8 0 0 0-8-8z"/></svg></button>
+      <button id="btnCollapse" title="collapse"><svg viewBox="0 0 24 24"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg></button>
       <button id="btnClear" title="clear"><svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
       <button id="btnClose" title="close"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
@@ -424,22 +1408,85 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, [tabindex]:fo
 
     <div class="msgs" id="msgs"></div>
 
-    <div class="inputrow">
-      <textarea id="input" rows="1"></textarea>
-      <button id="send" title="send"><svg viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>
+    <div class="msgmenu" id="msgMenu"></div>
+    <div class="composer" id="composer">
+      <div id="linkPill">
+        <span class="lp-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a13.5 13.5 0 0 1 0 18"/><path d="M12 3a13.5 13.5 0 0 0 0 18"/></svg></span>
+        <div class="lp-body">
+          <div class="lp-title" id="lpTitle"></div>
+          <div class="lp-host" id="lpHost"></div>
+        </div>
+        <button class="lp-close" id="lpClose" title="close">×</button>
+      </div>
+      <div id="appPill">
+        <span class="ap-ico" id="apIcon" aria-hidden="true"></span>
+        <div class="ap-body">
+          <div class="ap-title" id="apTitle"></div>
+          <div class="ap-hint" id="apHint"></div>
+        </div>
+        <button class="ap-close" id="apClose" title="remove">×</button>
+      </div>
+      <div id="quoteBar"></div>
+      <div id="attachStrip"></div>
+      <div class="inputrow">
+        <div class="slashpop" id="slashPop"></div>
+        <div class="attachwrap">
+          <button id="attach" type="button"><svg viewBox="0 0 24 24"><path d="M21.44 11.05 12.25 20.24a6 6 0 0 1-8.49-8.49l8.57-8.57a4 4 0 1 1 5.66 5.66l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
+          <div class="attachpop" id="attachPop"></div>
+          <div class="winpick" id="winPick"></div>
+        </div>
+        <textarea id="input" rows="1"></textarea>
+        <button id="send" data-chat-action="send" title="send"><svg viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>
+      </div>
+
+      <div class="statusbar">
+        <span class="sdot" id="sdot"></span>
+        <div class="model-wrap">
+          <button class="modelbtn" id="modelBtn"><span id="modelLabel"></span><span class="caret">▾</span></button>
+          <div class="modelpop" id="modelPop"></div>
+        </div>
+        <span class="grow"></span>
+        <span id="statusText"></span>
+        <span class="linkish" id="btnDisconnect"></span>
+      </div>
     </div>
 
-    <div class="statusbar">
-      <span class="sdot" id="sdot"></span>
-      <div class="model-wrap">
-        <button class="modelbtn" id="modelBtn"><span id="modelLabel"></span><span class="caret">▾</span></button>
-        <div class="modelpop" id="modelPop"></div>
+    <div class="linkview" id="linkview">
+      <div class="lv-head">
+        <button id="lvBack" disabled><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg></button>
+        <div class="lv-meta">
+          <div class="lv-title" id="lvTitle"></div>
+          <div class="lv-host" id="lvHost"></div>
+        </div>
+        <button id="lvUa"></button>
+        <button id="lvOpenExt"><svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></button>
+        <button id="lvMin"><svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></button>
+        <button id="lvClose"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
-      <span class="grow"></span>
-      <span id="statusText"></span>
-      <span class="linkish" id="btnDisconnect"></span>
+      <div class="lv-progress" aria-hidden="true"></div>
+      <div class="lv-body" id="lvBody"></div>
+    </div>
+
+    <div class="agent-web" id="agentWeb"></div>
+
+    <div class="lightbox" id="lightbox">
+      <img id="lightboxImg" alt="">
+      <button class="lb-close" id="lightboxClose" title="close">×</button>
+    </div>
     </div>
   </div>
+  <div class="rz" data-edge="n"></div>
+  <div class="rz" data-edge="s"></div>
+  <div class="rz" data-edge="e"></div>
+  <div class="rz" data-edge="w"></div>
+  <div class="rz" data-edge="ne"></div>
+  <div class="rz" data-edge="nw"></div>
+  <div class="rz" data-edge="se"></div>
+  <div class="rz" data-edge="sw"></div>
+  <script src="chat-slash-commands.js"></script>
+  <script src="chat-markdown.js"></script>
+  <script src="chat-ui-blocks.js"></script>
+  <script src="chat-stream-anim.js"></script>
   <script src="chat-renderer.js"></script>
 </body>
 </html>

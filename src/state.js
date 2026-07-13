@@ -432,8 +432,74 @@ function clearPendingStateTimer() {
   pendingState = null;
 }
 
+// ── pet-chat animation (strategies 2 + 3) ──
+// While the user chats with the pet, the pet visibly "thinks" (chat priority,
+// strategy 2) and each reply gives a short silent happy pulse (strategy 3).
+// The lease defers agent state during the turn and restores the resolved
+// display state when it ends. Not persisted; purely visual.
+let petChatAnimActive = false;
+let petChatPulseTimer = null;
+const PET_CHAT_PULSE_MS = 1400;
+
+function clearPetChatAnim() {
+  petChatAnimActive = false;
+  if (petChatPulseTimer) { clearTimeout(petChatPulseTimer); petChatPulseTimer = null; }
+}
+
+function petChatAnimBegin() {
+  if (shouldDropForDnd()) return;
+  petChatAnimActive = true;
+  if (petChatPulseTimer) { clearTimeout(petChatPulseTimer); petChatPulseTimer = null; }
+  applyState("thinking", getSvgOverride("thinking"), { petChat: true });
+}
+
+// A reply arrived mid-turn (relay can deliver several messages per turn):
+// happy pulse, then settle back to thinking while the turn continues.
+function petChatAnimPulse() {
+  if (!petChatAnimActive || shouldDropForDnd()) return;
+  if (petChatPulseTimer) { clearTimeout(petChatPulseTimer); petChatPulseTimer = null; }
+  applyState("attention", getSvgOverride("attention"), { petChat: true, silent: true });
+  petChatPulseTimer = setTimeout(() => {
+    petChatPulseTimer = null;
+    if (petChatAnimActive) applyState("thinking", getSvgOverride("thinking"), { petChat: true });
+  }, PET_CHAT_PULSE_MS);
+}
+
+// Turn ended. celebrate=true gives one last happy pulse (normal completion);
+// error/abort ends quietly. Either way the lease drops and the pet returns to
+// whatever the sessions say it should be now.
+function petChatAnimEnd({ celebrate = true } = {}) {
+  if (!petChatAnimActive && !petChatPulseTimer) return;
+  petChatAnimActive = false;
+  if (petChatPulseTimer) { clearTimeout(petChatPulseTimer); petChatPulseTimer = null; }
+  const restore = () => {
+    const resolved = resolveDisplayState();
+    applyState(resolved, getSvgOverride(resolved));
+  };
+  if (celebrate && !shouldDropForDnd()) {
+    applyState("attention", getSvgOverride("attention"), { silent: true });
+    petChatPulseTimer = setTimeout(() => { petChatPulseTimer = null; restore(); }, PET_CHAT_PULSE_MS);
+  } else {
+    restore();
+  }
+}
+
 function setState(newState, svgOverride, options = {}) {
   if (shouldDropForDnd()) return;
+
+  // Pet-chat animation lease (strategy 2: chat drives the pet). While a chat
+  // turn is in flight, chat owns the display and ordinary agent-driven state
+  // changes are deferred — they're restored when the turn ends via
+  // resolveDisplayState(). Urgent states (error / permission notification) and
+  // sleep break the lease so nothing important is ever hidden.
+  if (petChatAnimActive && !options.petChat) {
+    if (newState === "error" || newState === "notification"
+      || newState === "sleeping" || SLEEP_SEQUENCE.has(newState)) {
+      clearPetChatAnim();
+    } else {
+      return;
+    }
+  }
 
   if (newState === "yawning" && SLEEP_SEQUENCE.has(currentState)) return;
 
@@ -601,8 +667,12 @@ function applyState(state, svgOverride, options = {}) {
 
   // Sound triggers
   if (state === "attention" || state === "mini-happy") {
-    ctx.playSound("complete");
-    if (ctx.flashTaskbar) ctx.flashTaskbar();
+    // `silent` suppresses the completion chime + taskbar flash — pet-chat reply
+    // pulses reuse the happy animation but must not sound like a task finished.
+    if (!applyOptions.silent) {
+      ctx.playSound("complete");
+      if (ctx.flashTaskbar) ctx.flashTaskbar();
+    }
   } else if (state === "notification" || state === "mini-alert") {
     if (!applyOptions.muteNotificationSound) ctx.playSound("confirm");
   }
@@ -898,7 +968,7 @@ function getSessionAliases() {
 }
 
 function buildSessionSnapshot() {
-  return buildSessionSnapshotFromSessions(sessions, {
+  const snapshot = buildSessionSnapshotFromSessions(sessions, {
     sessionAliases: getSessionAliases(),
     getAgentIconUrl,
     statePriority: STATE_PRIORITY,
@@ -906,6 +976,25 @@ function buildSessionSnapshot() {
     focusHostPlatform: ctx.focusHostPlatform || process.platform,
     isProcessAlive,
   });
+  // Attach pending approvals per session so the dashboard can render approval
+  // cards (Phase A/B). Kept out of the pure snapshot builder — it's a
+  // permission-module concern threaded in via ctx.
+  const approvals = typeof ctx.getDashboardApprovals === "function"
+    ? ctx.getDashboardApprovals()
+    : [];
+  if (approvals.length && snapshot && Array.isArray(snapshot.sessions)) {
+    const bySession = new Map();
+    for (const approval of approvals) {
+      if (!approval || !approval.sessionId) continue;
+      if (!bySession.has(approval.sessionId)) bySession.set(approval.sessionId, []);
+      bySession.get(approval.sessionId).push(approval);
+    }
+    for (const entry of snapshot.sessions) {
+      const list = bySession.get(entry.id);
+      if (list && list.length) entry.pendingApprovals = list;
+    }
+  }
+  return snapshot;
 }
 
 function getActiveSessionAliasKeys() {
@@ -948,6 +1037,10 @@ function getSessionInjectionTarget(sessionId) {
     pidChain: Array.isArray(session.pidChain) ? session.pidChain.slice() : null,
     host: session.host || null,
     headless: !!session.headless,
+    tmuxSocket: session.tmuxSocket || null,
+    tmuxClient: session.tmuxClient || null,
+    transcriptPath: session.transcriptPath || null,
+    agentId: session.agentId || null,
   };
 }
 
@@ -2265,6 +2358,10 @@ function disableDoNotDisturb() {
   } else {
     playWakeTransitionOrResolve();
   }
+  // Hermes proactive backlog: DND-queued messages flush as one summary bubble.
+  if (typeof ctx.notifyHermesProactiveFlush === "function") {
+    try { ctx.notifyHermesProactiveFlush(); } catch {}
+  }
   // #329: a deferred update bubble may be waiting on DND exit.
   if (typeof ctx.notifyUpdaterSilentExit === "function") {
     try { ctx.notifyUpdaterSilentExit(); } catch {}
@@ -2307,6 +2404,7 @@ function cleanup() {
 
 return {
   setState, applyState, updateSession, resolveDisplayState, resolveVisualBinding, setUpdateVisualState,
+  petChatAnimBegin, petChatAnimPulse, petChatAnimEnd,
   shouldDropForDnd,
   enableDoNotDisturb, disableDoNotDisturb,
   startStaleCleanup, stopStaleCleanup, startWakePoll, stopWakePoll,

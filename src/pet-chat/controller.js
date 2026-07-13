@@ -6,6 +6,7 @@
 
 const { buildRequestBody, streamMessage, DEFAULT_MODEL, DEFAULT_EFFORT } = require("./provider");
 const { TOOL_DEFINITIONS, createToolExecutor } = require("./tools");
+const { UI_PROMPT } = require("../chat-ui-blocks");
 
 const MAX_TOOL_ROUNDS = 6;
 
@@ -20,6 +21,9 @@ function buildSystemText({ petState, workContext } = {}) {
       "涉及工作状态时先给结论;不确定就说不确定;需要看文件或查状态时用工具。",
     ].join("\n"),
   ];
+  // Generative UI vocabulary (```ui fenced specs) — the chat window renders
+  // these as real charts/buttons via chat-ui-blocks.js.
+  parts.push(UI_PROMPT);
   if (petState) {
     parts.push(`你当前的桌宠状态: ${petState}。用户问你在干嘛时可以自然地提到。`);
   }

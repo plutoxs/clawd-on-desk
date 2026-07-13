@@ -26,6 +26,9 @@ contextBridge.exposeInMainWorld("dashboardAPI", {
   ackCompletion: (sessionId) => ipcRenderer.invoke("session:ack-completion", sessionId),
   injectSupported: () => ipcRenderer.invoke("dashboard:inject-supported"),
   sendToSession: (sessionId, text) => ipcRenderer.invoke("dashboard:send-to-session", { sessionId, text }),
+  getTranscript: (sessionId) => ipcRenderer.invoke("dashboard:get-transcript", sessionId),
+  decideApproval: (approvalId, decision) => ipcRenderer.invoke("dashboard:decide-approval", { approvalId, decision }),
+  openExternal: (url) => ipcRenderer.send("dashboard:open-external", url),
   onSessionSnapshot: (cb) => {
     if (typeof cb !== "function") return () => {};
     snapshotListeners.add(cb);

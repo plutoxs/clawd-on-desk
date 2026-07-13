@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <style>
+    @keyframes corgi-breathe {
+      0%, 100% { transform: translateY(0) scaleY(1); }
+      50% { transform: translateY(-1.5px) scaleY(1.012); }
+    }
+
+    @keyframes corgi-blink {
+      0%, 44%, 48%, 100% { transform: scaleY(1); }
+      46% { transform: scaleY(0.08); }
+    }
+
+    #idle-bob {
+      animation: corgi-breathe 2.8s ease-in-out infinite;
+      transform-box: view-box;
+      transform-origin: 128px 232px;
+    }
+
+    #blink {
+      animation: corgi-blink 5.2s ease-in-out infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+  </style>
+
+  <g id="shadow-js" style="transform-origin: 128px 234px">
+    <ellipse cx="128" cy="234" rx="66" ry="5" fill="#26180f" opacity="0.12"/>
+  </g>
+
+  <g id="body-js">
+    <g id="idle-bob">
+      <image href="idle-base.png" x="0" y="0" width="256" height="256"/>
+      <g id="eyes-js">
+        <g id="blink" fill="#30231a">
+          <ellipse cx="112.5" cy="88.5" rx="2.1" ry="4.7"/>
+          <ellipse cx="128.5" cy="85.5" rx="2.3" ry="4.8"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

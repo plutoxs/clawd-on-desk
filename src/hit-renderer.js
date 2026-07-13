@@ -147,7 +147,7 @@ area.addEventListener("pointercancel", () => stopDrag());
 area.addEventListener("lostpointercapture", () => { if (isDragging) stopDrag(); });
 window.addEventListener("blur", stopDrag);
 
-// --- Click reaction logic (2-click = poke, 4-click = flail) ---
+// --- Click logic (1-click = session HUD, 2-click = pet chat + poke) ---
 const CLICK_WINDOW_MS = 400;
 
 let clickCount = 0;
@@ -180,45 +180,38 @@ function handleClick(clientX) {
   clickCount++;
   if (clickCount === 1) {
     firstClickDir = clientX < area.offsetWidth / 2 ? "left" : "right";
-    // First click reveals the session HUD. Lightweight side effect — NOT
+    // Defer the session-HUD reveal until this click is confirmed a *single*
+    // click. A double-click opens/toggles the chat and must NOT flash the HUD
+    // (previously it revealed on click 1, so every double-click blinked the
+    // list). If no second click lands within the window, reveal then. NOT
     // gated by isReacting (HUD reveal is independent of pet animation).
-    window.hitAPI.revealSessionHud();
+    clickTimer = setTimeout(() => {
+      clickTimer = null;
+      clickCount = 0;
+      firstClickDir = null;
+      window.hitAPI.revealSessionHud();
+    }, CLICK_WINDOW_MS);
+    return;
   }
 
-  if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
+  // Second click inside the window = double-click: toggle the pet chat (open
+  // it, or close it when already open). A poke
+  // reaction doubles as the open feedback (the old 2-click poke / 4-click
+  // flail accumulator is gone — the chat window would open before 4 clicks
+  // could ever land).
+  const dir = firstClickDir;
+  resetClickAccumulator();
+  window.hitAPI.openPetChat();
 
-  const doubleReact = _getReaction("double");
+  if (!canPlayReactionNow()) return;
   const annoyedReact = _getReaction("annoyed");
   const leftReact = _getReaction("clickLeft");
   const rightReact = _getReaction("clickRight");
-
-  if (clickCount >= 4 && doubleReact) {
-    clickCount = 0;
-    firstClickDir = null;
-    if (!canPlayReactionNow()) return;
-    const files = doubleReact.files || [doubleReact.file];
-    const file = files[Math.floor(Math.random() * files.length)];
-    playReaction(file, doubleReact.duration || 3500);
-  } else if (clickCount >= 2) {
-    clickTimer = setTimeout(() => {
-      clickTimer = null;
-      clickCount = 0;
-      const dir = firstClickDir;
-      firstClickDir = null;
-      if (!canPlayReactionNow()) return;
-      if (annoyedReact && Math.random() < 0.5) {
-        playReaction(annoyedReact.file, annoyedReact.duration || 3500);
-      } else if (leftReact && rightReact) {
-        const react = dir === "left" ? leftReact : rightReact;
-        playReaction(react.file, react.duration || 2500);
-      }
-    }, CLICK_WINDOW_MS);
-  } else {
-    clickTimer = setTimeout(() => {
-      clickTimer = null;
-      clickCount = 0;
-      firstClickDir = null;
-    }, CLICK_WINDOW_MS);
+  if (annoyedReact && Math.random() < 0.5) {
+    playReaction(annoyedReact.file, annoyedReact.duration || 3500);
+  } else if (leftReact && rightReact) {
+    const react = dir === "left" ? leftReact : rightReact;
+    playReaction(react.file, react.duration || 2500);
   }
 }
 
@@ -251,7 +244,8 @@ function endDragReaction() {
   window.hitAPI.endDragReaction();
 }
 
-// --- OS file drop → open terminal at that directory (#459, Windows/Linux only) ---
+// --- OS file drop → chat with the file(s), or terminal at a dropped
+// directory (#459 + pet-chat, Windows/Linux only; routing lives in main) ---
 // macOS is OUT: the pet windows live at screen-saver level so they stay above
 // fullscreen apps, and macOS drag-destination search never delivers drag
 // events to windows at that level (real-machine bisect, 2026-06-11 — lowering
@@ -289,7 +283,8 @@ if (!isMac) {
     if (paths.length) window.hitAPI.dropPaths(paths);
   });
 
-  // Main confirmed the drop opened a terminal → react. Routed back through the
+  // Main confirmed the drop opened something (chat or terminal) → react.
+  // Routed back through the
   // local playReaction so isReacting gating stays consistent. Best-effort with a
   // fallback chain: double (Clawd) → clickLeft/clickRight poke (Calico) →
   // nothing (Cloudling only ships a drag reaction; no new theme capability is

@@ -249,6 +249,11 @@ function buildSessionSnapshotEntry(id, session, sessionAliases = {}, options = {
     sourceLabel: source.sourceLabel,
     sourceDisplayLabel: source.displayLabel,
     headless: !!(session && session.headless),
+    // Message/detail capability facts for the dashboard: whether this session
+    // runs inside tmux (send-keys reply channel on macOS/Linux) and whether
+    // the agent exposes a transcript (conversation detail view).
+    hasTmux: !!(session && session.tmuxSocket),
+    hasTranscript: !!(session && session.transcriptPath),
     platform: (session && session.platform) || null,
     model: (session && session.model) || null,
     provider: (session && session.provider) || null,

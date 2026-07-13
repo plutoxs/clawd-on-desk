@@ -129,6 +129,11 @@
     // after first setup, so it sits below the everyday sections.
     parent.appendChild(helpers.buildSection(t("sectionBehavior"), [
       helpers.buildSwitchRow({
+        key: "hermesRelayEnabled",
+        labelKey: "rowHermesRelay",
+        descKey: "rowHermesRelayDesc",
+      }),
+      helpers.buildSwitchRow({
         key: "freeRoam",
         labelKey: "rowFreeRoam",
         descKey: "rowFreeRoamDesc",

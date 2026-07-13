@@ -63,6 +63,7 @@ function createHarness({ isMac = false, sendState = {} } = {}) {
         exitMiniMode: () => apiCalls.push(["exitMiniMode"]),
         showDashboard: () => apiCalls.push(["showDashboard"]),
         revealSessionHud: () => apiCalls.push(["revealSessionHud"]),
+        openPetChat: () => apiCalls.push(["openPetChat"]),
         startDragReaction: (direction) => apiCalls.push(["startDragReaction", direction]),
         endDragReaction: () => apiCalls.push(["endDragReaction"]),
         playClickReaction: (svg, d) => apiCalls.push(["playClickReaction", svg, d]),
@@ -123,12 +124,28 @@ function createHarness({ isMac = false, sendState = {} } = {}) {
 }
 
 describe("hit-renderer input layer", () => {
-  it("plain single click reveals HUD, does NOT call focusTerminal", () => {
+  it("plain single click reveals HUD (after the click window), does NOT call focusTerminal", () => {
     const h = createHarness();
     h.pointerup({});
+    // Reveal is deferred until the click resolves as a single click, so a
+    // double-click can open the chat without flashing the HUD.
+    assert.ok(!h.apiCalls.map((c) => c[0]).includes("revealSessionHud"),
+      "must not reveal synchronously on the first click");
+    h.fireTimer((t) => t.ms === 400);
     const names = h.apiCalls.map((c) => c[0]);
-    assert.ok(names.includes("revealSessionHud"), "should call revealSessionHud");
+    assert.ok(names.includes("revealSessionHud"), "should reveal HUD once the click window elapses");
     assert.ok(!names.includes("focusTerminal"), "must not call focusTerminal");
+  });
+
+  it("double click opens the chat and never reveals the HUD", () => {
+    const h = createHarness();
+    h.pointerup({});
+    h.pointerup({});
+    // The pending single-click reveal timer must have been cancelled.
+    h.fireTimer((t) => t.ms === 400);
+    const names = h.apiCalls.map((c) => c[0]);
+    assert.ok(!names.includes("revealSessionHud"), "double click must not flash the session HUD");
+    assert.ok(names.includes("openPetChat"), "double click should still toggle the chat");
   });
 
   it("Ctrl+click on non-mac opens Dashboard, does NOT call reveal", () => {
@@ -177,20 +194,29 @@ describe("hit-renderer input layer", () => {
     const h = createHarness();
     h.apiHandlers.stateSync({ currentState: "working" });
     h.pointerup({});
+    h.fireTimer((t) => t.ms === 400);
     const names = h.apiCalls.map((c) => c[0]);
     // v5 change: reveal HUD even in non-idle states (so user can peek progress)
     assert.ok(names.includes("revealSessionHud"));
     assert.ok(!names.includes("focusTerminal"));
   });
 
-  it("DND + double click does NOT play reaction (canPlayReactionNow fresh-read)", () => {
+  it("double click opens the pet chat window with a poke as feedback", () => {
+    const h = createHarness();
+    h.pointerup({});
+    h.pointerup({});
+    const names = h.apiCalls.map((c) => c[0]);
+    assert.ok(names.includes("openPetChat"), "double click should open the pet chat");
+    assert.ok(names.includes("playClickReaction"), "idle double click should also poke");
+  });
+
+  it("DND + double click still opens chat but does NOT play reaction (canPlayReactionNow fresh-read)", () => {
     const h = createHarness();
     h.apiHandlers.stateSync({ dndEnabled: true });
     h.pointerup({});
     h.pointerup({});
-    // Fire the reaction timer
-    h.fireTimer((t) => t.ms === 400);
     const names = h.apiCalls.map((c) => c[0]);
+    assert.ok(names.includes("openPetChat"), "an explicit double click opens chat even in DND");
     assert.ok(!names.includes("playClickReaction"), "DND must gate reaction playback");
   });
 

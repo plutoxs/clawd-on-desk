@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clawd Chat Theme Gallery</title>
+  <link rel="stylesheet" href="../src/chat-theme-tokens.css">
+  <style>
+    :root {
+      --preview-paper: oklch(94% 0.014 258);
+      --preview-ink: oklch(24% 0.03 260);
+      --preview-muted: oklch(52% 0.025 258);
+      --preview-rule: oklch(82% 0.02 258);
+      --preview-card: oklch(98% 0.008 258);
+      --preview-font-display: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      --preview-font-body: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      --preview-font-mono: "Cascadia Code", ui-monospace, monospace;
+      --preview-space-2xs: 4px;
+      --preview-space-xs: 8px;
+      --preview-space-sm: 12px;
+      --preview-space-md: 16px;
+      --preview-space-lg: 24px;
+      --preview-space-xl: 40px;
+      --preview-radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-width: 0; overflow-x: clip; }
+    body {
+      background: var(--preview-paper);
+      color: var(--preview-ink);
+      font-family: var(--preview-font-body);
+      padding: clamp(var(--preview-space-md), 3vw, var(--preview-space-xl));
+    }
+
+    .page-head {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(16rem, 0.85fr);
+      align-items: end;
+      gap: var(--preview-space-lg);
+      max-width: 1180px;
+      margin: 0 auto var(--preview-space-lg);
+    }
+
+    h1, h2, p { margin: 0; }
+    h1 {
+      font-family: var(--preview-font-display);
+      font-size: clamp(1.8rem, 3.5vw, 3.4rem);
+      line-height: 1.05;
+      letter-spacing: -0.035em;
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+    .page-head p { color: var(--preview-muted); line-height: 1.6; max-width: 48ch; }
+
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--preview-space-md);
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    .sample { min-width: 0; }
+    .sample-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--preview-space-xs);
+      padding: 0 var(--preview-space-2xs) var(--preview-space-xs);
+    }
+    .sample-head h2 { font-size: 0.95rem; letter-spacing: -0.01em; }
+    .sample-head span { color: var(--preview-muted); font-size: 0.75rem; }
+
+    .win {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      height: 590px;
+      overflow: hidden;
+      color: var(--w-ink);
+      background: var(--w-bg);
+      border: var(--w-bw, 1px) solid var(--w-frame);
+      border-radius: var(--w-rad);
+      box-shadow: var(--w-shadow);
+      font-family: var(--preview-font-body);
+      font-size: 13px;
+    }
+    .win[data-skin="clawd"] { font-family: var(--preview-font-mono); }
+
+    .titlebar {
+      display: flex;
+      align-items: center;
+      gap: var(--preview-space-xs);
+      padding-inline: var(--preview-space-sm);
+    }
+    .titlebar .title { flex: 1; font-weight: 700; font-family: var(--w-display); }
+    .titlebar button {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border: 0;
+      border-radius: var(--w-rad-s);
+      color: var(--w-mut);
+      background: transparent;
+    }
+    .titlebar svg, [data-chat-action="send"] svg {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .msgs {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      overflow: hidden;
+      min-height: 0;
+    }
+    .msg { white-space: pre-wrap; word-break: break-word; }
+    .msg.user { align-self: flex-end; border-bottom-right-radius: var(--w-rad-s); }
+    .msg.asst { align-self: flex-start; border-bottom-left-radius: var(--w-rad-s); }
+    .msg .label { display: block; margin-bottom: 2px; color: var(--w-acc-ink); font-size: 10px; font-weight: 700; }
+    .msg .md-preblock {
+      margin-top: 7px;
+      padding: 8px;
+      border-radius: var(--w-rad-s);
+      background: var(--w-well);
+      font-family: var(--preview-font-mono);
+      font-size: 11px;
+      line-height: 1.45;
+    }
+    .sysline { align-self: center; color: var(--w-mut); font-size: 11px; }
+
+    .inputrow {
+      display: flex;
+      align-items: center;
+      flex: none;
+    }
+    .attach {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      flex: none;
+      border: 1px solid var(--w-field-line);
+      border-radius: 999px;
+      color: var(--w-mut);
+      background: var(--w-card);
+    }
+    .attach svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+    .draft {
+      display: flex;
+      align-items: center;
+      min-height: 34px;
+      flex: 1;
+      padding: 7px 12px;
+      border: 1px solid var(--w-field-line);
+      border-radius: 16px;
+      color: var(--w-mut);
+      background: var(--w-card);
+    }
+    [data-chat-action="send"] { display: grid; place-items: center; }
+    .statusbar {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding-inline: var(--preview-space-sm);
+      border-top: 1px solid var(--w-line);
+      color: var(--w-mut);
+      font-size: 11px;
+    }
+    .sdot { width: 7px; height: 7px; border-radius: 999px; background: var(--w-ok); }
+    .grow { flex: 1; }
+
+    .state-board {
+      max-width: 1180px;
+      height: auto;
+      margin: var(--preview-space-lg) auto 0;
+      padding: var(--preview-space-md);
+      border-radius: var(--preview-radius);
+    }
+    .state-board h2 { margin-bottom: var(--preview-space-sm); font-size: 0.95rem; }
+    .state-grid {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: var(--preview-space-xs);
+    }
+    .state-item {
+      display: grid;
+      justify-items: center;
+      gap: var(--preview-space-xs);
+      color: var(--w-mut);
+      font-size: 10px;
+    }
+
+    @media (max-width: 64rem) {
+      .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sample:last-child { grid-column: 1 / -1; max-width: 38rem; justify-self: center; width: 100%; }
+      .state-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    @media (max-width: 42rem) {
+      .page-head { grid-template-columns: minmax(0, 1fr); }
+      .gallery { grid-template-columns: minmax(0, 1fr); }
+      .sample:last-child { grid-column: auto; }
+      .win { height: 560px; }
+      .state-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 150ms !important; animation-iteration-count: 1 !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="page-head">
+    <h1>同一套对话骨架，三种宠物性格。</h1>
+    <p>借 Telegram 的阅读节奏：低干扰背景、短气泡、稳定输入区。图形、颜色和材质全部回到 Clawd 自己的主题语言。</p>
+  </header>
+
+  <main class="gallery">
+    <article class="sample">
+      <div class="sample-head"><h2>Clawd · Pixel Terminal</h2><span>dark / compact / exact</span></div>
+      <section class="win" data-skin="clawd">
+        <div class="titlebar"><span class="title">Clawd</span><button aria-label="关闭"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+        <div class="msgs">
+          <div class="sysline">今天 10:42</div>
+          <div class="msg asst"><span class="label">Clawd</span>我看过这段状态映射了。问题在 idle 回退，不在动画资源。</div>
+          <div class="msg user">把最小改动列出来。</div>
+          <div class="msg asst"><span class="label">Clawd</span>两处即可：保留 session snapshot，再把 HUD 的过滤条件收窄。<div class="md-preblock">state !== "sleeping"<br>&amp;&amp; !session.headless</div></div>
+          <div class="sysline">已读取 3 个文件</div>
+        </div>
+        <div class="inputrow"><button class="attach" aria-label="附件"><svg viewBox="0 0 24 24"><path d="M21 11 12 20a6 6 0 0 1-8-8l9-9a4 4 0 1 1 5 6l-9 8a2 2 0 0 1-3-3l9-8"/></svg></button><div class="draft">继续检查测试…</div><button data-chat-action="send" aria-label="发送"><svg viewBox="0 0 24 24"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button></div>
+        <div class="statusbar"><span class="sdot"></span><span>Codex</span><span class="grow"></span><span>就绪</span></div>
+      </section>
+    </article>
+
+    <article class="sample">
+      <div class="sample-head"><h2>Calico · Warm Paper</h2><span>warm / tactile / patient</span></div>
+      <section class="win" data-skin="calico">
+        <div class="titlebar"><span class="title">Calico</span><button aria-label="关闭"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+        <div class="msgs">
+          <div class="sysline">今天 10:42</div>
+          <div class="msg asst"><span class="label">Calico</span>我把三个主题的聊天背景都整理好了。纹理只留在空白处，不会压住正文。</div>
+          <div class="msg user">橙色会不会太亮？</div>
+          <div class="msg asst"><span class="label">Calico</span>不会。用户气泡用了杏橙，不是品牌按钮的高饱和橙；长段文字仍然保持深棕墨色。</div>
+          <div class="sysline">背景资源 220 × 220 · 可平铺</div>
+        </div>
+        <div class="inputrow"><button class="attach" aria-label="附件"><svg viewBox="0 0 24 24"><path d="M21 11 12 20a6 6 0 0 1-8-8l9-9a4 4 0 1 1 5 6l-9 8a2 2 0 0 1-3-3l9-8"/></svg></button><div class="draft">说点什么…</div><button data-chat-action="send" aria-label="发送"><svg viewBox="0 0 24 24"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button></div>
+        <div class="statusbar"><span class="sdot"></span><span>Hermes</span><span class="grow"></span><span>就绪</span></div>
+      </section>
+    </article>
+
+    <article class="sample">
+      <div class="sample-head"><h2>Cloudling · Soft Sky</h2><span>airy / calm / spacious</span></div>
+      <section class="win" data-skin="cloudling">
+        <div class="titlebar"><span class="title">Cloudling</span><button aria-label="关闭"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+        <div class="msgs">
+          <div class="sysline">今天 10:42</div>
+          <div class="msg asst"><span class="label">Cloudling</span>晨空主题把边框压低了一档，气泡靠明度分层。这样轻，但不会像玻璃卡片。</div>
+          <div class="msg user">代码块也能看清吗？</div>
+          <div class="msg asst"><span class="label">Cloudling</span>可以。代码回到更深的蓝灰 well，和普通回复形成稳定对比。<div class="md-preblock">background: var(--w-well);<br>color: var(--w-ink);</div></div>
+          <div class="sysline">Cloudling 正在整理结果</div>
+        </div>
+        <div class="inputrow"><button class="attach" aria-label="附件"><svg viewBox="0 0 24 24"><path d="M21 11 12 20a6 6 0 0 1-8-8l9-9a4 4 0 1 1 5 6l-9 8a2 2 0 0 1-3-3l9-8"/></svg></button><div class="draft">继续…</div><button data-chat-action="send" aria-label="发送"><svg viewBox="0 0 24 24"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button></div>
+        <div class="statusbar"><span class="sdot"></span><span>Claude</span><span class="grow"></span><span>输入中</span></div>
+      </section>
+    </article>
+  </main>
+
+  <section class="state-board win" data-skin="cloudling">
+    <h2>发送按钮 · 8 states</h2>
+    <div class="state-grid">
+      <div class="state-item"><button data-chat-action="send" aria-label="默认"><svg viewBox="0 0 24 24"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button><span>default</span></div>
+      <div class="state-item"><button class="is-hover" data-chat-action="send" aria-label="悬停"><svg viewBox="0 0 24 24"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button><span>hover</span></div>
+      <div class="state-item"><button class="is-focus" data-chat-action="send" aria-label="聚焦"><svg viewBox="0 0 24 24"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button><span>focus</span></div>
+      <div class="state-item"><button class="is-active" data-chat-action="send" aria-label="按下"><svg viewBox="0 0 24 24"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button><span>active</span></div>
+      <div class="state-item"><button data-chat-action="send" disabled aria-label="禁用"><svg viewBox="0 0 24 24"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button><span>disabled</span></div>
+      <div class="state-item"><button class="is-loading" data-chat-action="send" aria-busy="true" aria-label="发送中"><svg viewBox="0 0 24 24"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button><span>loading</span></div>
+      <div class="state-item"><button class="is-error" data-chat-action="send" aria-label="错误"><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button><span>error</span></div>
+      <div class="state-item"><button class="is-success" data-chat-action="send" aria-label="成功"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button><span>success</span></div>
+    </div>
+  </section>
+</body>
+</html>
